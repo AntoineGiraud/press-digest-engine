@@ -35,3 +35,4 @@ data/*
 .idea/
 .DS_Store
 Thumbs.db
+preview_*.html
