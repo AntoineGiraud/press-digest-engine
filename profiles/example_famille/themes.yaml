@@ -1,0 +1,24 @@
+thematiques:
+  - code: pol_fam
+    libelle: "Politique familiale"
+    perimetre: "Démographie, natalité, allocations familiales, quotient familial, petite enfance, congé parental, logement familial, protection de l'enfance."
+
+  - code: conjugalite
+    libelle: "Conjugalité et parentalité"
+    perimetre: "Mariage, couple, séparation, prévention des ruptures, fertilité, bioéthique, relations parents-enfants, soutien à la parentalité."
+
+  - code: eco
+    libelle: "Économie et pouvoir d'achat"
+    perimetre: "Inflation, coût de la vie, emploi, précarité, niveau de vie des ménages, fiscalité, retraites, coût de l'éducation, énergie et transport."
+
+  - code: conso
+    libelle: "Consommation et vie quotidienne"
+    perimetre: "Prix alimentaires, grande distribution, habitudes de consommation, marketing ciblant les enfants, protection des consommateurs, surendettement."
+
+  - code: educ
+    libelle: "Éducation"
+    perimetre: "École, réformes scolaires, place des parents, écrans et protection des mineurs, harcèlement scolaire, santé mentale des jeunes, enseignement privé."
+
+  - code: sante
+    libelle: "Santé"
+    perimetre: "Santé publique, santé des enfants et adolescents, santé maternelle et périnatale, santé mentale, handicap, bioéthique, soins palliatifs, accès aux soins."

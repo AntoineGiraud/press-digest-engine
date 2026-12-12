@@ -1,0 +1,74 @@
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class EditionConfig(BaseModel):
+    nom: str
+    langue: str = "fr"
+    timezone: str = "Europe/Paris"
+    fenetre_semaine_heures: int = 24
+    fenetre_lundi_heures: int = 72
+    memoire_dedup_jours: int = 7
+    top_prioritaires_max: int = 5
+
+
+class AffichageConfig(BaseModel):
+    couleur_primaire: str = "#1E3A5F"
+    couleur_accent: str = "#C87D28"
+    label_impact_cible: str = "Impact"
+    label_veille_ecosysteme: str = "Veille écosystème"
+
+
+class OpportunitesConfig(BaseModel):
+    formats_disponibles: list[str]
+
+
+class ProfileConfig(BaseModel):
+    edition: EditionConfig
+    affichage: AffichageConfig
+    opportunites_com: OpportunitesConfig
+
+
+class ThemeConfig(BaseModel):
+    code: str
+    libelle: str
+    perimetre: str
+
+
+class SourceConfig(BaseModel):
+    nom: str
+    categorie: Literal["institution", "presse", "ecosysteme"]
+    methode_collecte: Literal["rss", "api", "search"]
+    url_flux: str
+    est_actif: bool = True
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    profile_dir: Path = Path("profiles/example_famille")
+    database_url: str = "sqlite:///./veille.db"
+
+    # parler à notre llm
+    llm_api_key: str = ""
+    llm_base_url: str | None = None
+    llm_model: str = "gpt-4o-mini"
+
+    def load_profile_config(self) -> ProfileConfig:
+        data = yaml.safe_load((self.profile_dir / "config.yaml").read_text(encoding="utf-8"))
+        return ProfileConfig.model_validate(data)
+
+    def load_themes(self) -> list[ThemeConfig]:
+        data = yaml.safe_load((self.profile_dir / "themes.yaml").read_text(encoding="utf-8"))
+        return [ThemeConfig.model_validate(t) for t in data["thematiques"]]
+
+    def load_sources(self) -> list[SourceConfig]:
+        data = yaml.safe_load((self.profile_dir / "sources.yaml").read_text(encoding="utf-8"))
+        return [SourceConfig.model_validate(s) for s in data["sources"]]
+
+
+settings = Settings()

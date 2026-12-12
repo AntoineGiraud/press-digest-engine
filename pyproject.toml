@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "press-digest-engine"
+version = "0.1.0"
+description = "Moteur de veille presse quotidienne assistée par IA"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlmodel>=0.0.22",
+    "pydantic-settings>=2.6",
+    "pyyaml>=6.0",
+    "typer>=0.15",
+    "httpx>=0.28",
+    "feedparser>=6.0",
+    "trafilatura>=2.0",
+    "jinja2>=3.1",
+    "openpyxl>=3.1",
+    "openai>=3.68.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff",
+    "ty",
+    "prek",
+]
+
+[project.scripts]
+press-digest = "press_digest.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/press_digest"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

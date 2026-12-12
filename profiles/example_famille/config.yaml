@@ -1,0 +1,22 @@
+edition:
+  nom: "Revue de presse Famille & Société"
+  langue: "fr"
+  timezone: "Europe/Paris"
+  fenetre_semaine_heures: 24
+  fenetre_lundi_heures: 72
+  memoire_dedup_jours: 7
+  top_prioritaires_max: 5
+
+affichage:
+  couleur_primaire: "#1E3A5F"
+  couleur_accent: "#C87D28"
+  label_impact_cible: "Pourquoi ce sujet concerne les familles"
+  label_veille_ecosysteme: "Veille de l'écosystème associatif et études"
+
+opportunites_com:
+  formats_disponibles:
+    - communique
+    - tribune
+    - post_reseaux
+    - interview
+    - podcast

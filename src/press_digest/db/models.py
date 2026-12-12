@@ -1,0 +1,90 @@
+from datetime import UTC, date, datetime
+
+from sqlmodel import Field, SQLModel
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class Source(SQLModel, table=True):
+    __tablename__ = "sources"
+
+    id: int | None = Field(default=None, primary_key=True)
+    nom: str
+    categorie: str  # institution | presse | ecosysteme
+    methode_collecte: str  # rss | api | search
+    url_flux: str = Field(unique=True)
+    est_actif: bool = True
+
+
+class Thematique(SQLModel, table=True):
+    __tablename__ = "thematiques"
+
+    id: int | None = Field(default=None, primary_key=True)
+    code: str = Field(unique=True, index=True)
+    libelle: str
+    perimetre: str = ""
+
+
+class Sujet(SQLModel, table=True):
+    __tablename__ = "sujets"
+
+    id: int | None = Field(default=None, primary_key=True)
+    thematique_id: int = Field(foreign_key="thematiques.id")
+    titre_synthese: str
+    resume: str
+    chiffres_cles: str = ""
+    impact_cible: str = ""
+    priorite: int = Field(ge=1, le=4)
+    justification_priorite: str = ""
+    type_rubrique: str = "actu"  # actu | etude | veille_ecosysteme
+    est_sauvegarde: bool = False
+    first_seen_at: datetime = Field(default_factory=utcnow)
+    last_updated_at: datetime = Field(default_factory=utcnow)
+
+
+class RawArticle(SQLModel, table=True):
+    __tablename__ = "raw_articles"
+
+    id: int | None = Field(default=None, primary_key=True)
+    source_id: int = Field(foreign_key="sources.id")
+    sujet_id: int | None = Field(default=None, foreign_key="sujets.id")
+    url: str = Field(unique=True, index=True)
+    titre: str
+    extrait_public: str = ""
+    date_publication: datetime
+    date_collecte: datetime = Field(default_factory=utcnow)
+    statut_traitement: str = "brut"  # brut | filtre | ignore
+
+
+class RevuePresse(SQLModel, table=True):
+    __tablename__ = "revues_presse"
+
+    id: int | None = Field(default=None, primary_key=True)
+    date_edition: date = Field(index=True)
+    type_edition: str = "quotidienne"  # quotidienne | lundi_weekend | manuelle
+    contenu_html: str = ""
+    chemin_pdf: str | None = None
+    envoyee_le: datetime | None = None
+
+
+class RevueSujet(SQLModel, table=True):
+    __tablename__ = "revue_sujets"
+
+    revue_id: int = Field(foreign_key="revues_presse.id", primary_key=True)
+    sujet_id: int = Field(foreign_key="sujets.id", primary_key=True)
+    statut_nouveaute: str = "nouveau"  # nouveau | nouveau_developpement
+    est_prioritaire_jour: bool = False
+
+
+class OpportuniteCom(SQLModel, table=True):
+    __tablename__ = "opportunites_com"
+
+    id: int | None = Field(default=None, primary_key=True)
+    sujet_id: int = Field(foreign_key="sujets.id")
+    format_recommande: str
+    angle_editorial: str
+    message_principal: str
+    degre_urgence: str
+    brouillon_genere: str | None = None

@@ -1,0 +1,30 @@
+sources:
+  - nom: "INSEE"
+    categorie: institution
+    methode_collecte: rss
+    url_flux: "https://www.insee.fr/fr/flux/1"
+    est_actif: true
+
+  - nom: "Service-Public"
+    categorie: institution
+    methode_collecte: rss
+    url_flux: "https://www.service-public.fr/abonnements/rss/actu-actualites.rss"
+    est_actif: true
+
+  - nom: "DREES"
+    categorie: institution
+    methode_collecte: search
+    url_flux: "site:drees.solidarites-sante.gouv.fr/publications"
+    est_actif: true
+
+  - nom: "Franceinfo Société"
+    categorie: presse
+    methode_collecte: rss
+    url_flux: "https://www.francetvinfo.fr/societe.rss"
+    est_actif: true
+
+  - nom: "INED"
+    categorie: ecosysteme
+    methode_collecte: search
+    url_flux: "site:ined.fr/fr/publications"
+    est_actif: true
