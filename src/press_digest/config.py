@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     llm_base_url: str | None = None
     llm_model: str = "gpt-4o-mini"
 
+    # envoyer récap par mail
+    resend_api_key: str = ""
+    email_from: str = ""
+    email_to: str = ""
+
     def load_profile_config(self) -> ProfileConfig:
         data = yaml.safe_load((self.profile_dir / "config.yaml").read_text(encoding="utf-8"))
         return ProfileConfig.model_validate(data)

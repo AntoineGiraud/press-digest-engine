@@ -1,0 +1,123 @@
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import httpx
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, col, select
+
+from press_digest.config import Settings, settings
+from press_digest.db.engine import engine as default_engine
+from press_digest.db.models import (
+    OpportuniteCom,
+    RawArticle,
+    RevuePresse,
+    RevueSujet,
+    Sujet,
+    Thematique,
+)
+
+TEMPLATES_DIR = Path(__file__).parent / "templates"
+
+
+def render_revue_html(
+    revue_id: int | None = None,
+    target_engine: Engine | None = None,
+    app_settings: Settings | None = None,
+) -> tuple[int, str]:
+    """Génère et enregistre le HTML d'une revue (la dernière par défaut)."""
+    eng = target_engine or default_engine
+    cfg = app_settings or settings
+    profile_cfg = cfg.load_profile_config()
+
+    with Session(eng) as session:
+        if revue_id is not None:
+            revue = session.get(RevuePresse, revue_id)
+        else:
+            revue = session.exec(select(RevuePresse).order_by(col(RevuePresse.id).desc())).first()
+
+        if revue is None or revue.id is None:
+            msg = "Aucune revue trouvée en base."
+            raise ValueError(msg)
+
+        links = session.exec(select(RevueSujet).where(RevueSujet.revue_id == revue.id)).all()
+        themes = session.exec(select(Thematique)).all()
+        theme_map = {t.id: t.libelle for t in themes if t.id is not None}
+
+        top_items: list[dict[str, Any]] = []
+        by_theme: dict[str, list[dict[str, Any]]] = {t.libelle: [] for t in themes}
+        opportunites: list[OpportuniteCom] = []
+
+        for link in links:
+            sujet = session.get(Sujet, link.sujet_id)
+            if sujet is None or sujet.id is None:
+                continue
+
+            articles = session.exec(select(RawArticle).where(RawArticle.sujet_id == sujet.id)).all()
+            opps = session.exec(
+                select(OpportuniteCom).where(OpportuniteCom.sujet_id == sujet.id)
+            ).all()
+            opportunites.extend(opps)
+
+            item = {"sujet": sujet, "articles": articles, "statut": link.statut_nouveaute}
+            if link.est_prioritaire_jour:
+                top_items.append(item)
+
+            label = theme_map.get(sujet.thematique_id)
+            if label is not None:
+                by_theme[label].append(item)
+
+        env = Environment(
+            loader=FileSystemLoader(TEMPLATES_DIR),
+            autoescape=select_autoescape(["html", "j2"]),
+        )
+        template = env.get_template("digest.html.j2")
+        html = template.render(
+            config=profile_cfg,
+            revue=revue,
+            top_items=top_items,
+            by_theme=by_theme,
+            opportunites=opportunites,
+        )
+
+        revue.contenu_html = html
+        session.add(revue)
+        session.commit()
+        return revue.id, html
+
+
+def send_revue_email(
+    revue_id: int,
+    target_engine: Engine | None = None,
+    app_settings: Settings | None = None,
+) -> bool:
+    """Envoie la revue par email via l'API Resend."""
+    eng = target_engine or default_engine
+    cfg = app_settings or settings
+    if not (cfg.resend_api_key and cfg.email_from and cfg.email_to):
+        return False
+
+    profile_cfg = cfg.load_profile_config()
+
+    with Session(eng) as session:
+        revue = session.get(RevuePresse, revue_id)
+        if revue is None or not revue.contenu_html:
+            return False
+
+        resp = httpx.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {cfg.resend_api_key}"},
+            json={
+                "from": cfg.email_from,
+                "to": [cfg.email_to],
+                "subject": f"{profile_cfg.edition.nom} — {revue.date_edition}",
+                "html": revue.contenu_html,
+            },
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        revue.envoyee_le = datetime.now(UTC)
+        session.add(revue)
+        session.commit()
+        return True

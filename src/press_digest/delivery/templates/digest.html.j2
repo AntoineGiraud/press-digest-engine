@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="{{ config.edition.langue }}">
+
+<head>
+    <meta charset="utf-8" />
+    <title>{{ config.edition.nom }} — {{ revue.date_edition }}</title>
+</head>
+
+<body
+    style="font-family: Arial, sans-serif; color: #222; max-width: 720px; margin: 0 auto; padding: 20px; line-height: 1.5;">
+    <div style="background: {{ config.affichage.couleur_primaire }}; color: #fff; padding: 20px; border-radius: 6px;">
+        <h1 style="margin: 0; font-size: 22px;">{{ config.edition.nom }}</h1>
+        <p style="margin: 6px 0 0; opacity: 0.9;">Édition du {{ revue.date_edition }} ({{ revue.type_edition }})</p>
+    </div>
+
+    {% if top_items %}
+    <h2
+        style="color: {{ config.affichage.couleur_accent }}; border-bottom: 2px solid {{ config.affichage.couleur_accent }}; padding-bottom: 4px; margin-top: 28px;">
+        À la une — Prioritaires du jour
+    </h2>
+    {% for item in top_items %}
+    <div
+        style="background: #f8f9fa; border-left: 4px solid {{ config.affichage.couleur_accent }}; padding: 12px 16px; margin-bottom: 14px;">
+        <h3 style="margin: 0 0 6px;">[P{{ item.sujet.priorite }}] {{ item.sujet.titre_synthese }}</h3>
+        <p style="margin: 0 0 8px;">{{ item.sujet.resume }}</p>
+        {% if item.sujet.chiffres_cles %}
+        <p style="margin: 0 0 6px;"><strong>Chiffres clés :</strong> {{ item.sujet.chiffres_cles }}</p>
+        {% endif %}
+        <p style="margin: 0 0 6px;"><strong>{{ config.affichage.label_impact_cible }} :</strong> {{
+            item.sujet.impact_cible }}</p>
+        <p style="margin: 0; font-size: 13px;">
+            Sources :
+            {% for art in item.articles %}
+            <a href="{{ art.url }}" style="color: {{ config.affichage.couleur_primaire }};">{{ art.titre }}</a>{% if not
+            loop.last %} | {% endif %}
+            {% endfor %}
+        </p>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% for theme_label, items in by_theme.items() %}
+    <h2
+        style="color: {{ config.affichage.couleur_primaire }}; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-top: 28px;">
+        {{ theme_label }}
+    </h2>
+    {% if not items %}
+    <p style="color: #777; font-style: italic;">Aucune actualité nouvelle retenue aujourd'hui.</p>
+    {% else %}
+    {% for item in items %}
+    <div style="margin-bottom: 16px;">
+        <h3 style="margin: 0 0 4px; font-size: 16px;">
+            [P{{ item.sujet.priorite }}] {{ item.sujet.titre_synthese }}
+            {% if item.statut == "nouveau_developpement" %}
+            <span style="font-size: 12px; color: {{ config.affichage.couleur_accent }};">(Suivi)</span>
+            {% endif %}
+        </h3>
+        <p style="margin: 0 0 6px;">{{ item.sujet.resume }}</p>
+        <p style="margin: 0; font-size: 13px;">
+            {% for art in item.articles %}
+            <a href="{{ art.url }}" style="color: {{ config.affichage.couleur_primaire }};">Lire la source</a>{% if not
+            loop.last %} · {% endif %}
+            {% endfor %}
+        </p>
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% endfor %}
+
+    {% if opportunites %}
+    <h2
+        style="color: {{ config.affichage.couleur_accent }}; border-bottom: 2px solid {{ config.affichage.couleur_accent }}; padding-bottom: 4px; margin-top: 28px;">
+        Opportunités de communication
+    </h2>
+    <ul>
+        {% for opp in opportunites %}
+        <li style="margin-bottom: 10px;">
+            <strong>[{{ opp.degre_urgence }} — {{ opp.format_recommande }}]</strong> {{ opp.angle_editorial }}<br />
+            <span style="color: #444;">Message clé : {{ opp.message_principal }}</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</body>
+
+</html>

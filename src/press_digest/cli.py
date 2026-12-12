@@ -1,9 +1,13 @@
+from pathlib import Path
+from typing import Annotated
+
 import typer
 
 from press_digest.ai.pipeline import run_analysis
 from press_digest.collectors.rss import collect_rss_sources, compute_window_hours
 from press_digest.config import settings
 from press_digest.db.seed import seed_from_profile
+from press_digest.delivery.email import render_revue_html, send_revue_email
 
 app = typer.Typer(help="Moteur de veille presse quotidienne assistée par IA.")
 
@@ -55,6 +59,43 @@ def analyze(
         typer.echo("Aucun article brut à analyser.")
     else:
         typer.echo(f"Analyse terminée — Revue #{revue_id} créée en base.")
+
+
+@app.command()
+def render(
+    revue_id: Annotated[
+        int | None, typer.Option(help="ID de la revue (dernière par défaut).")
+    ] = None,
+    output: Annotated[Path, typer.Option(help="Fichier HTML de prévisualisation.")] = Path(
+        "preview_revue.html"
+    ),
+) -> None:
+    """Génère le rendu HTML d'une revue et l'écrit dans un fichier local."""
+    rid, html = render_revue_html(revue_id=revue_id)
+    output.write_text(html, encoding="utf-8")
+    typer.echo(f"Revue #{rid} rendue dans {output.resolve()}")
+
+
+@app.command("run-daily")
+def run_daily(
+    send: bool = typer.Option(False, help="Envoyer l'email via Resend après génération."),
+) -> None:
+    """Exécute le pipeline complet : collecte -> analyse IA -> rendu HTML (-> envoi)."""
+    added, _ = collect_rss_sources()
+    typer.echo(f"1/3 Collecte : +{added} article(s).")
+
+    revue_id = run_analysis()
+    if revue_id is None:
+        typer.echo("2/3 Analyse : aucun article brut à traiter.")
+        return
+    typer.echo(f"2/3 Analyse : Revue #{revue_id} générée.")
+
+    _, _ = render_revue_html(revue_id=revue_id)
+    if send:
+        sent = send_revue_email(revue_id=revue_id)
+        typer.echo(f"3/3 Envoi email : {'OK' if sent else 'ignoré (config manquante)'}.")
+    else:
+        typer.echo("3/3 Rendu HTML sauvegardé en base (option --send non activée).")
 
 
 if __name__ == "__main__":
