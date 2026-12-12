@@ -178,25 +178,19 @@ def _persist_batch(
 def run_analysis(
     target_engine: Engine | None = None,
     app_settings: Settings | None = None,
-    max_articles: int = 60,
+    max_articles: int | None = None,
     batch_size: int = 15,
-    force: bool = False,
 ) -> int | None:
-    """Analyse les articles bruts par lots avec barre de progression. Retourne revue.id."""
+    """Analyse tous les articles bruts par lots. Complète la revue du jour si elle existe."""
     eng = target_engine or default_engine
     cfg = app_settings or settings
     profile_cfg = cfg.load_profile_config()
 
     with Session(eng) as session:
-        existing_today = session.exec(
-            select(RevuePresse).where(RevuePresse.date_edition == date.today())
-        ).first()
-        if existing_today is not None and not force:
-            return None
-
-        raw_articles = session.exec(
-            select(RawArticle).where(RawArticle.statut_traitement == "brut").limit(max_articles)
-        ).all()
+        query = select(RawArticle).where(RawArticle.statut_traitement == "brut")
+        if max_articles is not None:
+            query = query.limit(max_articles)
+        raw_articles = session.exec(query).all()
         if not raw_articles:
             return None
 
@@ -206,13 +200,23 @@ def run_analysis(
         }
         system_prompt = _build_system_prompt(cfg)
 
-        type_edition = "lundi_weekend" if date.today().weekday() == 0 else "quotidienne"
-        revue = RevuePresse(date_edition=date.today(), type_edition=type_edition)
-        session.add(revue)
-        session.flush()
+        # Réutiliser la revue du jour si elle existe déjà, sinon la créer
+        revue = session.exec(
+            select(RevuePresse).where(RevuePresse.date_edition == date.today())
+        ).first()
+        if revue is None:
+            type_edition = "lundi_weekend" if date.today().weekday() == 0 else "quotidienne"
+            revue = RevuePresse(date_edition=date.today(), type_edition=type_edition)
+            session.add(revue)
+            session.flush()
         assert revue.id is not None
 
-        linked_sujet_ids: set[int] = set()
+        # Pré-charger les sujets déjà liés à cette revue pour éviter tout doublon UNIQUE
+        existing_links = session.exec(
+            select(RevueSujet.sujet_id).where(RevueSujet.revue_id == revue.id)
+        ).all()
+        linked_sujet_ids: set[int] = set(existing_links)
+
         batches = [
             raw_articles[i : i + batch_size] for i in range(0, len(raw_articles), batch_size)
         ]

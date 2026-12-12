@@ -61,32 +61,25 @@ def collect(
 
 @app.command()
 def analyze(
-    max_articles: Annotated[int, typer.Option(help="Nombre max d'articles bruts à traiter.")] = 60,
+    max_articles: Annotated[
+        int | None,
+        typer.Option(help="Plafond optionnel d'articles à traiter (illimité par défaut)."),
+    ] = None,
     batch_size: Annotated[int, typer.Option(help="Taille des lots envoyés au LLM.")] = 15,
-    force: Annotated[
-        bool,
-        typer.Option(
-            "--force", help="Forcer une nouvelle analyse même si une revue existe aujourd'hui."
-        ),
-    ] = False,
 ) -> None:
-    """Analyse les articles bruts via LLM et génère la revue en base."""
+    """Analyse tous les articles bruts via LLM et alimente la revue du jour."""
     stats = get_analysis_stats()
     typer.echo(
         f"État de la base : {stats['brut']} à traiter (brut) | "
         f"{stats['filtre']} déjà retenus | {stats['ignore']} ignorés."
     )
 
-    if stats["revue_today"] and not force:
-        typer.echo("Une revue existe déjà pour aujourd'hui. Utilise --force pour relancer.")
-        raise typer.Exit(code=0)
-
     if stats["brut"] == 0:
         typer.echo("Aucun nouvel article brut à analyser.")
         raise typer.Exit(code=0)
 
-    revue_id = run_analysis(max_articles=max_articles, batch_size=batch_size, force=force)
-    typer.echo(f"Analyse terminée — Revue #{revue_id} créée en base.")
+    revue_id = run_analysis(max_articles=max_articles, batch_size=batch_size)
+    typer.echo(f"Analyse terminée — Revue #{revue_id} à jour en base.")
 
 
 @app.command()

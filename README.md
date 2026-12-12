@@ -95,6 +95,15 @@ uv run press-digest run-daily
 uv run press-digest serve
 ```
 
+Autres commandes pour actions manuelles
+```bash
+uv run press-digest check-profile
+uv run press-digest seed
+uv run press-digest collect --hours 24
+uv run press-digest analyse
+uv run press-digest render
+```
+
 ---
 
 ## Créer son propre profil métier
