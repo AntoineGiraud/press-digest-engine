@@ -6,7 +6,7 @@ import typer
 from press_digest.ai.pipeline import run_analysis
 from press_digest.collectors.rss import collect_rss_sources, compute_window_hours
 from press_digest.config import settings
-from press_digest.db.seed import seed_from_profile
+from press_digest.db.seed import seed_demo_data, seed_from_profile
 from press_digest.delivery.email import render_revue_html, send_revue_email
 
 app = typer.Typer(help="Moteur de veille presse quotidienne assistée par IA.")
@@ -25,13 +25,23 @@ def check_profile() -> None:
 
 
 @app.command()
-def seed() -> None:
+def seed(
+    demo: Annotated[
+        bool, typer.Option("--demo", help="Injecte une revue de démo si la base est vide.")
+    ] = False,
+) -> None:
     """Initialise la BDD et synchronise les thématiques et sources du profil."""
     themes_added, sources_added = seed_from_profile()
     typer.echo(
         f"Base initialisée ({settings.database_url}) : "
         f"+{themes_added} thématique(s), +{sources_added} source(s)."
     )
+    if demo:
+        revue_id = seed_demo_data()
+        if revue_id is not None:
+            typer.echo(f"Données de démo injectées — Revue #{revue_id} créée.")
+        else:
+            typer.echo("Données de démo ignorées (une revue existe déjà en base).")
 
 
 @app.command()
