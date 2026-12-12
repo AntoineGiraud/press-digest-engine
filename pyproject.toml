@@ -21,6 +21,7 @@ dependencies = [
     "jinja2>=3.1",
     "openpyxl>=3.1",
     "openai>=3.68.0",
+    "pysocks>=1.7.1",
 ]
 
 [dependency-groups]

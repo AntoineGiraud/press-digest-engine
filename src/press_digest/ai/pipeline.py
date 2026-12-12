@@ -4,6 +4,7 @@ from pathlib import Path
 
 from jinja2 import Template
 from openai import OpenAI
+from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
@@ -20,6 +21,33 @@ from press_digest.db.models import (
 )
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "digest_system.j2"
+
+
+def get_analysis_stats(target_engine: Engine | None = None) -> dict[str, int | bool]:
+    """Retourne un état des lieux avant analyse (articles bruts, traités, revue du jour)."""
+    eng = target_engine or default_engine
+    with Session(eng) as session:
+        brut = len(
+            session.exec(select(RawArticle).where(RawArticle.statut_traitement == "brut")).all()
+        )
+        filtre = len(
+            session.exec(select(RawArticle).where(RawArticle.statut_traitement == "filtre")).all()
+        )
+        ignore = len(
+            session.exec(select(RawArticle).where(RawArticle.statut_traitement == "ignore")).all()
+        )
+        revue_today = (
+            session.exec(
+                select(RevuePresse).where(RevuePresse.date_edition == date.today())
+            ).first()
+            is not None
+        )
+    return {
+        "brut": brut,
+        "filtre": filtre,
+        "ignore": ignore,
+        "revue_today": revue_today,
+    }
 
 
 def _build_system_prompt(cfg: Settings) -> str:
@@ -95,20 +123,15 @@ def _upsert_sujet(session: Session, s_out: SujetOutput, theme_id: int) -> Sujet:
     return sujet
 
 
-def _persist_digest(
+def _persist_batch(
     session: Session,
+    revue_id: int,
     digest: DigestOutput,
-    raw_articles: Sequence[RawArticle],
+    batch_articles: Sequence[RawArticle],
     themes_by_code: dict[str, int],
-) -> int:
-    type_edition = "lundi_weekend" if date.today().weekday() == 0 else "quotidienne"
-    revue = RevuePresse(date_edition=date.today(), type_edition=type_edition)
-    session.add(revue)
-    session.flush()
-    assert revue.id is not None
-
-    articles_by_id = {a.id: a for a in raw_articles if a.id is not None}
-    linked_sujet_ids: set[int] = set()
+    linked_sujet_ids: set[int],
+) -> None:
+    articles_by_id = {a.id: a for a in batch_articles if a.id is not None}
 
     for s_out in digest.sujets:
         theme_id = themes_by_code.get(s_out.thematique_code)
@@ -121,7 +144,7 @@ def _persist_digest(
         if sujet.id not in linked_sujet_ids:
             session.add(
                 RevueSujet(
-                    revue_id=revue.id,
+                    revue_id=revue_id,
                     sujet_id=sujet.id,
                     statut_nouveaute=s_out.statut_nouveaute,
                     est_prioritaire_jour=s_out.est_prioritaire_jour,
@@ -150,20 +173,27 @@ def _persist_digest(
             articles_by_id[ignored_id].statut_traitement = "ignore"
 
     session.commit()
-    return revue.id
 
 
 def run_analysis(
     target_engine: Engine | None = None,
     app_settings: Settings | None = None,
     max_articles: int = 60,
+    batch_size: int = 15,
+    force: bool = False,
 ) -> int | None:
-    """Analyse les articles bruts, crée les sujets et une revue en BDD. Retourne revue.id."""
+    """Analyse les articles bruts par lots avec barre de progression. Retourne revue.id."""
     eng = target_engine or default_engine
     cfg = app_settings or settings
     profile_cfg = cfg.load_profile_config()
 
     with Session(eng) as session:
+        existing_today = session.exec(
+            select(RevuePresse).where(RevuePresse.date_edition == date.today())
+        ).first()
+        if existing_today is not None and not force:
+            return None
+
         raw_articles = session.exec(
             select(RawArticle).where(RawArticle.statut_traitement == "brut").limit(max_articles)
         ).all()
@@ -171,15 +201,45 @@ def run_analysis(
             return None
 
         cutoff = datetime.now(UTC) - timedelta(days=profile_cfg.edition.memoire_dedup_jours)
-        recent_sujets = session.exec(select(Sujet).where(Sujet.last_updated_at >= cutoff)).all()
         themes_by_code = {
             t.code: t.id for t in session.exec(select(Thematique)).all() if t.id is not None
         }
-
         system_prompt = _build_system_prompt(cfg)
-        user_prompt = _build_user_prompt(raw_articles, recent_sujets)
-        digest = _call_llm(cfg, system_prompt, user_prompt)
-        if digest is None:
-            return None
 
-        return _persist_digest(session, digest, raw_articles, themes_by_code)
+        type_edition = "lundi_weekend" if date.today().weekday() == 0 else "quotidienne"
+        revue = RevuePresse(date_edition=date.today(), type_edition=type_edition)
+        session.add(revue)
+        session.flush()
+        assert revue.id is not None
+
+        linked_sujet_ids: set[int] = set()
+        batches = [
+            raw_articles[i : i + batch_size] for i in range(0, len(raw_articles), batch_size)
+        ]
+
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TextColumn("{task.completed}/{task.total} articles"),
+            TimeElapsedColumn(),
+        ) as progress:
+            task = progress.add_task("Analyse IA en cours...", total=len(raw_articles))
+
+            for idx, batch in enumerate(batches, start=1):
+                progress.update(
+                    task,
+                    description=f"Lot {idx}/{len(batches)} ({len(batch)} articles)...",
+                )
+                recent_sujets = session.exec(
+                    select(Sujet).where(Sujet.last_updated_at >= cutoff)
+                ).all()
+                user_prompt = _build_user_prompt(batch, recent_sujets)
+                digest = _call_llm(cfg, system_prompt, user_prompt)
+                if digest is not None:
+                    _persist_batch(
+                        session, revue.id, digest, batch, themes_by_code, linked_sujet_ids
+                    )
+                progress.advance(task, len(batch))
+
+        return revue.id

@@ -3,7 +3,7 @@ from typing import Annotated
 
 import typer
 
-from press_digest.ai.pipeline import run_analysis
+from press_digest.ai.pipeline import get_analysis_stats, run_analysis
 from press_digest.collectors.rss import collect_rss_sources, compute_window_hours
 from press_digest.config import settings
 from press_digest.db.seed import seed_demo_data, seed_from_profile
@@ -61,14 +61,32 @@ def collect(
 
 @app.command()
 def analyze(
-    max_articles: int = typer.Option(60, help="Nombre max d'articles bruts à traiter."),
+    max_articles: Annotated[int, typer.Option(help="Nombre max d'articles bruts à traiter.")] = 60,
+    batch_size: Annotated[int, typer.Option(help="Taille des lots envoyés au LLM.")] = 15,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force", help="Forcer une nouvelle analyse même si une revue existe aujourd'hui."
+        ),
+    ] = False,
 ) -> None:
     """Analyse les articles bruts via LLM et génère la revue en base."""
-    revue_id = run_analysis(max_articles=max_articles)
-    if revue_id is None:
-        typer.echo("Aucun article brut à analyser.")
-    else:
-        typer.echo(f"Analyse terminée — Revue #{revue_id} créée en base.")
+    stats = get_analysis_stats()
+    typer.echo(
+        f"État de la base : {stats['brut']} à traiter (brut) | "
+        f"{stats['filtre']} déjà retenus | {stats['ignore']} ignorés."
+    )
+
+    if stats["revue_today"] and not force:
+        typer.echo("Une revue existe déjà pour aujourd'hui. Utilise --force pour relancer.")
+        raise typer.Exit(code=0)
+
+    if stats["brut"] == 0:
+        typer.echo("Aucun nouvel article brut à analyser.")
+        raise typer.Exit(code=0)
+
+    revue_id = run_analysis(max_articles=max_articles, batch_size=batch_size, force=force)
+    typer.echo(f"Analyse terminée — Revue #{revue_id} créée en base.")
 
 
 @app.command()

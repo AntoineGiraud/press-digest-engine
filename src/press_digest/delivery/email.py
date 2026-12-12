@@ -14,6 +14,7 @@ from press_digest.db.models import (
     RawArticle,
     RevuePresse,
     RevueSujet,
+    Source,
     Sujet,
     Thematique,
 )
@@ -68,6 +69,26 @@ def render_revue_html(
             if label is not None:
                 by_theme[label].append(item)
 
+        # Statistiques globales et par catégorie de source
+        sources_by_id = {
+            s.id: s.categorie for s in session.exec(select(Source)).all() if s.id is not None
+        }
+        all_raw = session.exec(select(RawArticle)).all()
+        stats_by_cat: dict[str, dict[str, int]] = {}
+        for art in all_raw:
+            cat = sources_by_id.get(art.source_id, "autre")
+            bucket = stats_by_cat.setdefault(cat, {"total": 0, "retenus": 0})
+            bucket["total"] += 1
+            if art.statut_traitement == "filtre":
+                bucket["retenus"] += 1
+
+        stats_summary = {
+            "total_scannes": len(all_raw),
+            "total_retenus": sum(b["retenus"] for b in stats_by_cat.values()),
+            "nb_sujets": len(links),
+            "par_categorie": stats_by_cat,
+        }
+
         env = Environment(
             loader=FileSystemLoader(TEMPLATES_DIR),
             autoescape=select_autoescape(["html", "j2"]),
@@ -79,6 +100,7 @@ def render_revue_html(
             top_items=top_items,
             by_theme=by_theme,
             opportunites=opportunites,
+            stats=stats_summary,
         )
 
         revue.contenu_html = html
