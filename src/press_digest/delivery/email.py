@@ -50,20 +50,35 @@ def render_revue_html(
         by_theme: dict[str, list[dict[str, Any]]] = {t.libelle: [] for t in themes}
         opportunites: list[OpportuniteCom] = []
 
+        all_sources = session.exec(select(Source)).all()
+        sources_by_id = {s.id: s.categorie for s in all_sources if s.id is not None}
+        sources_name_by_id = {s.id: s.nom for s in all_sources if s.id is not None}
+
         for link in links:
             sujet = session.get(Sujet, link.sujet_id)
             if sujet is None or sujet.id is None:
                 continue
 
             articles = session.exec(select(RawArticle).where(RawArticle.sujet_id == sujet.id)).all()
+
+            # Compter les occurrences par source pour numéroter uniquement si > 1
+            articles = session.exec(select(RawArticle).where(RawArticle.sujet_id == sujet.id)).all()
+
+            sources_grouped: dict[str, list[dict[str, str]]] = {}
+            for art in articles:
+                nom = sources_name_by_id.get(art.source_id, "Source")
+                sources_grouped.setdefault(nom, []).append({"titre": art.titre, "url": art.url})
+
             opps = session.exec(
                 select(OpportuniteCom).where(OpportuniteCom.sujet_id == sujet.id)
             ).all()
             opportunites.extend(opps)
 
-            item = {"sujet": sujet, "articles": articles, "statut": link.statut_nouveaute}
-            if link.est_prioritaire_jour:
-                top_items.append(item)
+            item = {
+                "sujet": sujet,
+                "sources_grouped": sources_grouped,
+                "statut": link.statut_nouveaute,
+            }
 
             label = theme_map.get(sujet.thematique_id)
             if label is not None:
