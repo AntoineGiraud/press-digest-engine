@@ -46,7 +46,6 @@ def render_revue_html(
         themes = session.exec(select(Thematique)).all()
         theme_map = {t.id: t.libelle for t in themes if t.id is not None}
 
-        top_items: list[dict[str, Any]] = []
         by_theme: dict[str, list[dict[str, Any]]] = {t.libelle: [] for t in themes}
         opportunites: list[OpportuniteCom] = []
 
@@ -97,11 +96,19 @@ def render_revue_html(
             if art.statut_traitement == "filtre":
                 bucket["retenus"] += 1
 
+        # Comptage des sujets de la revue par priorité (P1 à P4)
+        stats_by_prio: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0}
+        for link in links:
+            sujet = session.get(Sujet, link.sujet_id)
+            if sujet is not None and sujet.priorite in stats_by_prio:
+                stats_by_prio[sujet.priorite] += 1
+
         stats_summary = {
             "total_scannes": len(all_raw),
             "total_retenus": sum(b["retenus"] for b in stats_by_cat.values()),
             "nb_sujets": len(links),
             "par_categorie": stats_by_cat,
+            "par_priorite": stats_by_prio,
         }
 
         env = Environment(
@@ -112,7 +119,6 @@ def render_revue_html(
         html = template.render(
             config=profile_cfg,
             revue=revue,
-            top_items=top_items,
             by_theme=by_theme,
             opportunites=opportunites,
             stats=stats_summary,
