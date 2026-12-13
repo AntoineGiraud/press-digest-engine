@@ -1,13 +1,15 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
-from press_digest.config import Settings, settings
+from press_digest.config import ProfileConfig, Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import (
     OpportuniteCom,
@@ -17,9 +19,49 @@ from press_digest.db.models import (
     Source,
     Sujet,
     Thematique,
+    as_utc,
 )
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
+ARCHIVE_SUBFOLDER = ("data", "revues-presse")
+
+
+def fr_date(value: datetime | None) -> str:
+    """Date numérique : `strftime('%A')` et `'%B'` dépendent de la locale de l'hôte."""
+    return value.strftime("%d/%m/%Y") if value else ""
+
+
+def fr_datetime(value: datetime | None) -> str:
+    return value.strftime("%d/%m/%Y %H:%M") if value else ""
+
+
+def _zone(profile_timezone: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(profile_timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def _local(value: datetime | None, tz: ZoneInfo) -> datetime | None:
+    return as_utc(value).astimezone(tz) if value is not None else None
+
+
+def _articles_in_window(
+    articles: Sequence[RawArticle], start: datetime | None, end: datetime | None
+) -> list[RawArticle] | None:
+    """Sous-ensemble collecté dans la fenêtre ; `None` si l'édition n'a pas de fenêtre connue."""
+    if start is None or end is None:
+        return None
+    low, high = as_utc(start), as_utc(end)
+    return [a for a in articles if low <= as_utc(a.date_collecte) <= high]
+
+
+def email_subject(revue: RevuePresse, profile_cfg: ProfileConfig) -> str:
+    """Sujet d'email daté, avec le signal week-end pour l'édition du lundi."""
+    subject = f"{profile_cfg.edition.nom} — {revue.date_edition.strftime('%d/%m/%Y')}"
+    if revue.type_edition == "lundi_weekend":
+        subject += " · couvre le week-end"
+    return subject
 
 
 def render_revue_html(
@@ -47,7 +89,7 @@ def render_revue_html(
         theme_map = {t.id: t.libelle for t in themes if t.id is not None}
 
         by_theme: dict[str, list[dict[str, Any]]] = {t.libelle: [] for t in themes}
-        opportunites: list[OpportuniteCom] = []
+        opportunites: list[dict[str, object]] = []
 
         all_sources = session.exec(select(Source)).all()
         sources_by_id = {s.id: s.categorie for s in all_sources if s.id is not None}
@@ -60,18 +102,25 @@ def render_revue_html(
 
             articles = session.exec(select(RawArticle).where(RawArticle.sujet_id == sujet.id)).all()
 
-            # Compter les occurrences par source pour numéroter uniquement si > 1
-            articles = session.exec(select(RawArticle).where(RawArticle.sujet_id == sujet.id)).all()
-
             sources_grouped: dict[str, list[dict[str, str]]] = {}
             for art in articles:
                 nom = sources_name_by_id.get(art.source_id, "Source")
-                sources_grouped.setdefault(nom, []).append({"titre": art.titre, "url": art.url})
+                date_str = art.date_publication.strftime("%d/%m") if art.date_publication else ""
+                sources_grouped.setdefault(nom, []).append(
+                    {"titre": art.titre, "url": art.url, "date": date_str}
+                )
 
             opps = session.exec(
                 select(OpportuniteCom).where(OpportuniteCom.sujet_id == sujet.id)
             ).all()
-            opportunites.extend(opps)
+            for opp in opps:
+                opportunites.append(
+                    {
+                        "opp": opp,
+                        "sujet_id": sujet.id,
+                        "sujet_titre": sujet.titre_synthese,
+                    }
+                )
 
             item = {
                 "sujet": sujet,
@@ -83,13 +132,14 @@ def render_revue_html(
             if label is not None:
                 by_theme[label].append(item)
 
-        # Statistiques globales et par catégorie de source
-        sources_by_id = {
-            s.id: s.categorie for s in session.exec(select(Source)).all() if s.id is not None
-        }
+        # Statistiques de l'édition : bornées sur la période couverte, sinon toute la base
         all_raw = session.exec(select(RawArticle)).all()
+        scoped = _articles_in_window(all_raw, revue.coverage_from, revue.coverage_to)
+        scope = "edition" if scoped is not None else "base"
+        scoped_articles = scoped if scoped is not None else all_raw
+
         stats_by_cat: dict[str, dict[str, int]] = {}
-        for art in all_raw:
+        for art in scoped_articles:
             cat = sources_by_id.get(art.source_id, "autre")
             bucket = stats_by_cat.setdefault(cat, {"total": 0, "retenus": 0})
             bucket["total"] += 1
@@ -104,17 +154,39 @@ def render_revue_html(
                 stats_by_prio[sujet.priorite] += 1
 
         stats_summary = {
-            "total_scannes": len(all_raw),
+            "total_scannes": len(scoped_articles),
             "total_retenus": sum(b["retenus"] for b in stats_by_cat.values()),
             "nb_sujets": len(links),
             "par_categorie": stats_by_cat,
             "par_priorite": stats_by_prio,
+            "scope": scope,
+        }
+
+        tz = _zone(profile_cfg.edition.timezone)
+        hours = None
+        if revue.coverage_from is not None and revue.coverage_to is not None:
+            span = as_utc(revue.coverage_to) - as_utc(revue.coverage_from)
+            hours = round(span.total_seconds() / 3600)
+        coverage = {
+            "start": _local(revue.coverage_from, tz),
+            "end": _local(revue.coverage_to, tz),
+            "hours": hours,
+            "timezone": profile_cfg.edition.timezone,
+            "scope": scope,
+            "weekend": revue.type_edition == "lundi_weekend",
+            # Seules les sources RSS sont réellement parcourues par le moteur
+            "nb_sources_collectees": sum(
+                1 for s in all_sources if s.est_actif and s.methode_collecte == "rss"
+            ),
+            "nb_articles": len(scoped_articles),
         }
 
         env = Environment(
             loader=FileSystemLoader(TEMPLATES_DIR),
             autoescape=select_autoescape(["html", "j2"]),
         )
+        env.filters["fr_date"] = fr_date
+        env.filters["fr_datetime"] = fr_datetime
         template = env.get_template("digest.html.j2")
         html = template.render(
             config=profile_cfg,
@@ -122,12 +194,63 @@ def render_revue_html(
             by_theme=by_theme,
             opportunites=opportunites,
             stats=stats_summary,
+            coverage=coverage,
         )
 
         revue.contenu_html = html
         session.add(revue)
         session.commit()
         return revue.id, html
+
+
+def archive_revue_html(
+    revue_id: int,
+    html: str,
+    name: str | None = None,
+    target_engine: Engine | None = None,
+    app_settings: Settings | None = None,
+) -> Path:
+    """Archive le HTML d'une édition dans `<PROFILE_DIR>/data/revues-presse/`."""
+    eng = target_engine or default_engine
+    cfg = app_settings or settings
+
+    with Session(eng) as session:
+        revue = session.get(RevuePresse, revue_id)
+        if revue is None:
+            msg = f"Revue #{revue_id} introuvable."
+            raise ValueError(msg)
+        filename = name or f"{revue.date_edition}_{revue.type_edition}.html"
+
+    folder = cfg.profile_dir.joinpath(*ARCHIVE_SUBFOLDER)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / filename
+    path.write_text(html, encoding="utf-8")
+    return path
+
+
+def coverage_summary(
+    revue_id: int,
+    target_engine: Engine | None = None,
+    app_settings: Settings | None = None,
+) -> str:
+    """Ligne de période couverte prête pour la sortie CLI."""
+    eng = target_engine or default_engine
+    cfg = app_settings or settings
+    tz = _zone(cfg.load_profile_config().edition.timezone)
+
+    with Session(eng) as session:
+        revue = session.get(RevuePresse, revue_id)
+        if revue is None:
+            return "période couverte indisponible (édition inconnue)"
+        start, end = _local(revue.coverage_from, tz), _local(revue.coverage_to, tz)
+        span = None
+        if revue.coverage_from is not None and revue.coverage_to is not None:
+            delta = as_utc(revue.coverage_to) - as_utc(revue.coverage_from)
+            span = round(delta.total_seconds() / 3600)
+
+    if start is None or end is None:
+        return "période couverte non enregistrée pour cette édition"
+    return f"couvre du {fr_date(start)} au {fr_date(end)} — fenêtre {span} h"
 
 
 def send_revue_email(
@@ -154,7 +277,7 @@ def send_revue_email(
             json={
                 "from": cfg.email_from,
                 "to": [cfg.email_to],
-                "subject": f"{profile_cfg.edition.nom} — {revue.date_edition}",
+                "subject": email_subject(revue, profile_cfg),
                 "html": revue.contenu_html,
             },
             timeout=15.0,

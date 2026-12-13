@@ -7,6 +7,11 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def as_utc(value: datetime) -> datetime:
+    """Fuseau UTC par défaut pour les dates lues sans fuseau (colonnes SQLite historiques)."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 class Source(SQLModel, table=True):
     __tablename__ = "sources"
 
@@ -64,6 +69,9 @@ class RevuePresse(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     date_edition: date = Field(index=True)
     type_edition: str = "quotidienne"  # quotidienne | lundi_weekend | manuelle
+    # Période réellement couverte par l'édition, bornée à chaque passe d'analyse.
+    coverage_from: datetime | None = None
+    coverage_to: datetime | None = None
     contenu_html: str = ""
     chemin_pdf: str | None = None
     envoyee_le: datetime | None = None

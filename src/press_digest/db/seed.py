@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
@@ -117,7 +117,14 @@ def seed_demo_data(target_engine: Engine | None = None) -> int | None:
                 )
             )
 
-        revue = RevuePresse(date_edition=date.today(), type_edition="manuelle")
+        # Fenêtre volontairement de 72h (scénario du lundi) pour visualiser la période couverte
+        now = datetime.now(UTC)
+        revue = RevuePresse(
+            date_edition=date.today(),
+            type_edition="manuelle",
+            coverage_from=now - timedelta(hours=72),
+            coverage_to=now,
+        )
         session.add(revue)
         session.flush()
         assert revue.id is not None

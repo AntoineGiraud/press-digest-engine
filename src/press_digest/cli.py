@@ -4,10 +4,16 @@ from typing import Annotated
 import typer
 
 from press_digest.ai.pipeline import get_analysis_stats, run_analysis
-from press_digest.collectors.rss import collect_rss_sources, compute_window_hours
+from press_digest.collectors.rss import collect_rss_sources
 from press_digest.config import settings
 from press_digest.db.seed import seed_demo_data, seed_from_profile
-from press_digest.delivery.email import render_revue_html, send_revue_email
+from press_digest.delivery.email import (
+    archive_revue_html,
+    coverage_summary,
+    fr_datetime,
+    render_revue_html,
+    send_revue_email,
+)
 
 app = typer.Typer(help="Moteur de veille presse quotidienne assistée par IA.")
 
@@ -21,10 +27,7 @@ def check_profile() -> None:
     sources = settings.load_sources()
 
     typer.echo(f"OK — Édition : {cfg.edition.nom}")
-    typer.echo(f"OK — {len(themes)} thématique(s), {len(sources)} source(s) chargée(s).")
-
-
-@app.command()
+    typer.echo(f"OK — {len(themes)} thématique(s), {len(sources)} source(s) chargée(s).")@app.command()
 def seed(
     demo: Annotated[
         bool, typer.Option("--demo", help="Injecte une revue de démo si la base est vide.")
@@ -54,9 +57,20 @@ def collect(
     ),
 ) -> None:
     """Collecte les articles récents depuis les sources RSS actives."""
-    window = hours if hours is not None else compute_window_hours()
-    added, skipped = collect_rss_sources(window_hours=window, extract_full_text=not no_extract)
-    typer.echo(f"Collecte terminée (fenêtre {window}h) : +{added} article(s), {skipped} ignoré(s).")
+    report = collect_rss_sources(
+        window_hours=hours,
+        extract_full_text=not no_extract,
+        edition=settings.load_profile_config().edition,
+    )
+    typer.echo(
+        f"Fenêtre {fr_datetime(report.window_start)} → {fr_datetime(report.window_end)} "
+        f"({report.hours}h) : +{report.added} article(s), {report.skipped} ignoré(s)."
+    )
+    if report.failed_sources:
+        typer.secho(
+            f"Flux en erreur ({len(report.failed_sources)}) : {', '.join(report.failed_sources)}",
+            fg=typer.colors.YELLOW,
+        )
 
 
 @app.command()
@@ -79,7 +93,10 @@ def analyze(
         raise typer.Exit(code=0)
 
     revue_id = run_analysis(max_articles=max_articles, batch_size=batch_size)
-    typer.echo(f"Analyse terminée — Revue #{revue_id} à jour en base.")
+    if revue_id is None:
+        typer.echo("Analyse sans effet : aucun article brut restant.")
+        return
+    typer.echo(f"Analyse terminée — Revue #{revue_id} à jour, {coverage_summary(revue_id)}.")
 
 
 @app.command()
@@ -90,33 +107,48 @@ def render(
     output: Annotated[Path, typer.Option(help="Fichier HTML de prévisualisation.")] = Path(
         "preview_revue.html"
     ),
+    archive: Annotated[
+        bool, typer.Option("--archive/--no-archive", help="Archiver dans le profil actif.")
+    ] = True,
+    archive_name: Annotated[
+        str | None, typer.Option(help="Nom du fichier d'archive (défaut: <date>_<type>.html).")
+    ] = None,
 ) -> None:
-    """Génère le rendu HTML d'une revue et l'écrit dans un fichier local."""
+    """Génère le rendu HTML d'une revue, l'archive et l'écrit en prévisualisation."""
     rid, html = render_revue_html(revue_id=revue_id)
     output.write_text(html, encoding="utf-8")
-    typer.echo(f"Revue #{rid} rendue dans {output.resolve()}")
+    typer.echo(f"Revue #{rid} rendue dans {output.resolve()} — {coverage_summary(rid)}.")
+    if archive:
+        path = archive_revue_html(rid, html, name=archive_name)
+        typer.echo(f"Archivée dans {path}")
 
 
 @app.command("run-daily")
 def run_daily(
     send: bool = typer.Option(False, help="Envoyer l'email via Resend après génération."),
 ) -> None:
-    """Exécute le pipeline complet : collecte -> analyse IA -> rendu HTML (-> envoi)."""
-    added, _ = collect_rss_sources()
-    typer.echo(f"1/3 Collecte : +{added} article(s).")
+    """Exécute le pipeline complet : collecte -> analyse IA -> rendu HTML archivé (-> envoi)."""
+    report = collect_rss_sources(edition=settings.load_profile_config().edition)
+    typer.echo(f"1/3 Collecte ({report.hours}h) : +{report.added} article(s).")
+    if report.failed_sources:
+        typer.echo(f"       {len(report.failed_sources)} flux en erreur.")
 
-    revue_id = run_analysis()
+    revue_id = run_analysis(window_start=report.window_start, window_end=report.window_end)
     if revue_id is None:
         typer.echo("2/3 Analyse : aucun article brut à traiter.")
         return
-    typer.echo(f"2/3 Analyse : Revue #{revue_id} générée.")
+    typer.echo(f"2/3 Analyse : Revue #{revue_id} générée — {coverage_summary(revue_id)}.")
 
-    _, _ = render_revue_html(revue_id=revue_id)
+    _, html = render_revue_html(revue_id=revue_id)
+    path = archive_revue_html(revue_id, html)
     if send:
         sent = send_revue_email(revue_id=revue_id)
-        typer.echo(f"3/3 Envoi email : {'OK' if sent else 'ignoré (config manquante)'}.")
+        typer.echo(
+            f"3/3 Rendu archivé dans {path} — envoi email : "
+            f"{'OK' if sent else 'ignoré (config manquante)'}"
+        )
     else:
-        typer.echo("3/3 Rendu HTML sauvegardé en base (option --send non activée).")
+        typer.echo(f"3/3 Rendu HTML sauvegardé en base et archivé dans {path}")
 
 
 if __name__ == "__main__":

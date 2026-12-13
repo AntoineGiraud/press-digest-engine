@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="utf-8" />
-    <title>{{ config.edition.nom }} — {{ revue.date_edition }}</title>
+    <title>{{ config.edition.nom }} — {{ revue.date_edition | fr_date }}</title>
     <style>
         body.compact-mode .sujet-detail {
             display: none;
@@ -11,6 +11,10 @@
 
         .copy-btn:hover {
             background: #e2e8f0 !important;
+        }
+
+        html {
+            scroll-behavior: smooth;
         }
 
         @media print {
@@ -37,6 +41,11 @@
         style="max-width: 760px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
 
         <!-- EN-TÊTE -->
+            {% set type_labels = {
+                "quotidienne": "édition quotidienne",
+                "lundi_weekend": "édition du lundi, couvre le week-end",
+                "manuelle": "édition à la demande"
+            } %}
         <div style="background: {{ config.affichage.couleur_primaire }}; color: #ffffff; padding: 24px 28px;">
             <div
                 style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.8; margin-bottom: 4px;">
@@ -44,8 +53,29 @@
             </div>
             <h1 style="margin: 0; font-size: 22px; font-weight: 700;">{{ config.edition.nom }}</h1>
             <p style="margin: 6px 0 0; font-size: 14px; opacity: 0.9;">
-                Édition du {{ revue.date_edition }} · {{ revue.type_edition | replace("_", " ") | capitalize }}
+                Édition du {{ revue.date_edition | fr_date }} ·
+                {{ type_labels.get(revue.type_edition, revue.type_edition | replace("_", " ")) }}
             </p>
+
+            {% if coverage and coverage.start %}
+            <p style="margin: 12px 0 0; font-size: 15px; font-weight: 600;">
+                Couvre du {{ coverage.start | fr_date }} au {{ coverage.end | fr_date }}
+                {%- if coverage.hours %} — fenêtre {{ coverage.hours }} h{% endif %}
+            </p>
+            <details style="margin-top: 6px; font-size: 12px; opacity: 0.88;">
+                <summary style="cursor: pointer;">Détails de collecte</summary>
+                <div style="margin-top: 4px; line-height: 1.7;">
+                    Du {{ coverage.start | fr_datetime }} au {{ coverage.end | fr_datetime }}
+                    ({{ coverage.timezone }})<br />
+                    {{ coverage.nb_articles }} article(s) lu(s) sur
+                    {{ coverage.nb_sources_collectees }} source(s) parcourue(s)
+                </div>
+            </details>
+            {% elif coverage %}
+            <p style="margin: 12px 0 0; font-size: 13px; opacity: 0.85;">
+                Période couverte non enregistrée pour cette édition : chiffres annoncés sur toute la base.
+            </p>
+            {% endif %}
         </div>
 
         <div style="padding: 20px 28px 28px;">
@@ -55,8 +85,10 @@
             <div
                 style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; font-size: 13px;">
                 <div style="margin-bottom: 6px; color: #0f172a;">
-                    <strong>Synthèse :</strong>
-                    {{ stats.total_scannes }} articles scannés ·
+                    <strong>Synthèse{% if stats.scope == "edition" %} (période couverte){% else %}
+                    (depuis l'origine de la veille){% endif %} :</strong>
+                    {{ stats.total_scannes }} article{{ 's' if stats.total_scannes != 1 else '' }}
+                    scanné{{ 's' if stats.total_scannes != 1 else '' }} ·
                     <strong>{{ stats.total_retenus }} retenus</strong> →
                     <strong>{{ stats.nb_sujets }} sujet(s)</strong>
                 </div>
@@ -86,7 +118,7 @@
                     </button>
                     {% endif %}
                     {% endfor %}
-
+                    <span id="filter-count" style="font-size: 11px; color: #475569; font-weight: 600;"></span>
                     <input id="search-input" type="search" placeholder="Filtrer par mot-clé..."
                         style="margin-left: auto; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 10px; font-size: 12px; width: 175px; background: #ffffff; color: #0f172a;" />
 
@@ -131,12 +163,6 @@
             {% if sources_grouped %}
             <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
                 {% for nom, arts in sources_grouped.items() %}
-                {% if arts | length == 1 %}
-                <a href="{{ arts[0].url }}" title="{{ arts[0].titre }}" target="_blank" rel="noopener"
-                    style="display: inline-block; font-size: 12px; font-weight: 600; color: {{ config.affichage.couleur_primaire }}; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; text-decoration: none;">
-                    {{ nom }} ↗
-                </a>
-                {% else %}
                 <details style="font-size: 12px; color: #475569; max-width: 100%;">
                     <summary
                         style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: {{ config.affichage.couleur_primaire }}; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
@@ -146,6 +172,9 @@
                         style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
                         {% for art in arts %}
                         <li style="margin-bottom: {% if loop.last %}0{% else %}5px{% endif %};">
+                            {% if art.date %}
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">({{ art.date }})</span>
+                            {% endif %}
                             <a href="{{ art.url }}" target="_blank" rel="noopener"
                                 style="color: #1e293b; text-decoration: none;">
                                 {{ art.titre }} ↗
@@ -154,7 +183,6 @@
                         {% endfor %}
                     </ul>
                 </details>
-                {% endif %}
                 {% endfor %}
             </div>
             {% endif %}
@@ -176,7 +204,7 @@
                 {% else %}
                 {% for item in items %}
                 {% set first_url = (item.sources_grouped.values() | list)[0][0].url if item.sources_grouped else "" %}
-                <div class="sujet-card" data-prio="{{ item.sujet.priorite }}"
+                <div id="sujet-{{ item.sujet.id }}" class="sujet-card" data-prio="{{ item.sujet.priorite }}"
                     style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid {{ '#dc2626' if item.sujet.priorite == 1 else ('#d97706' if item.sujet.priorite == 2 else '#cbd5e1') }}; border-radius: 6px; background: #ffffff;">
 
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
@@ -230,22 +258,33 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                     style="color: {{ config.affichage.couleur_accent }}; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 2px solid {{ config.affichage.couleur_accent }}; padding-bottom: 6px; margin: 28px 0 14px;">
                     Opportunités de communication
                 </h2>
-                {% for opp in opportunites %}
+                {% for entry in opportunites %}
+                {% set opp = entry.opp %}
                 {% set u_bg = "#fee2e2" if opp.degre_urgence == "Immédiat" else ("#dbeafe" if opp.degre_urgence ==
                 "Cette semaine" else "#f1f5f9") %}
                 {% set u_fg = "#991b1b" if opp.degre_urgence == "Immédiat" else ("#1e40af" if opp.degre_urgence ==
                 "Cette semaine" else "#475569") %}
                 <div class="opp-card"
                     style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px;">
-                    <div style="margin-bottom: 4px;">
-                        <span
-                            style="display: inline-block; background: {{ u_bg }}; color: {{ u_fg }}; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-right: 6px;">
-                            {{ opp.degre_urgence }}
-                        </span>
-                        <span
-                            style="display: inline-block; background: #e2e8f0; color: #334155; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px;">
-                            {{ opp.format_recommande | replace("_", " ") | capitalize }}
-                        </span>
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
+                        <div>
+                            <span
+                                style="display: inline-block; background: {{ u_bg }}; color: {{ u_fg }}; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-right: 6px;">
+                                {{ opp.degre_urgence }}
+                            </span>
+                            <span
+                                style="display: inline-block; background: #e2e8f0; color: #334155; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px;">
+                                {{ opp.format_recommande | replace("_", " ") | capitalize }}
+                            </span>
+                        </div>
+                        <a href="#sujet-{{ entry.sujet_id }}"
+                            style="font-size: 11px; color: {{ config.affichage.couleur_primaire }}; text-decoration: none; font-weight: 600;">
+                            ↳ Voir le sujet
+                        </a>
+                    </div>
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 4px;">
+                        Sujet : {{ entry.sujet_titre }}
                     </div>
                     <div style="font-weight: 600; color: #0f172a; margin-bottom: 4px;">{{ opp.angle_editorial }}</div>
                     <div style="color: #475569;"><strong>Message clé :</strong> {{ opp.message_principal }}</div>
@@ -270,15 +309,23 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
 
             function applyFilters() {
                 const q = searchQuery.trim().toLowerCase();
+                let visibleCount = 0;
 
                 cards.forEach((card) => {
                     const prioOk = activePrio === "all" || card.dataset.prio === activePrio;
                     const textOk = !q || card.textContent.toLowerCase().includes(q);
-                    card.style.display = prioOk && textOk ? "" : "none";
+                    const show = prioOk && textOk;
+                    card.style.display = show ? "" : "none";
+                    if (show) visibleCount += 1;
                 });
 
-                // Masquer les sections sans aucune carte visible lors d'un filtrage actif
                 const isFiltering = activePrio !== "all" || q.length > 0;
+                if (filterCount) {
+                    filterCount.textContent = isFiltering
+                        ? `${visibleCount} / ${cards.length} sujet${visibleCount > 1 ? "s" : ""} affiché${visibleCount > 1 ? "s" : ""}`
+                        : "";
+                }
+
                 sections.forEach((sec) => {
                     if (!isFiltering) {
                         sec.style.display = "";

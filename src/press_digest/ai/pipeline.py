@@ -9,6 +9,7 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
 from press_digest.ai.schemas import DigestOutput, SujetOutput
+from press_digest.collectors.rss import compute_window_hours
 from press_digest.config import Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import (
@@ -18,6 +19,7 @@ from press_digest.db.models import (
     RevueSujet,
     Sujet,
     Thematique,
+    as_utc,
 )
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "digest_system.j2"
@@ -180,11 +182,23 @@ def run_analysis(
     app_settings: Settings | None = None,
     max_articles: int | None = None,
     batch_size: int = 15,
+    window_start: datetime | None = None,
+    window_end: datetime | None = None,
 ) -> int | None:
-    """Analyse tous les articles bruts par lots. Complète la revue du jour si elle existe."""
+    """Analyse tous les articles bruts par lots. Complète la revue du jour si elle existe.
+
+    `window_start` / `window_end` : la fenêtre réellement appliquée par la collecte ; à défaut on
+    rejoue la règle du profil (24h, 72h le lundi) depuis `now`.
+    """
     eng = target_engine or default_engine
     cfg = app_settings or settings
     profile_cfg = cfg.load_profile_config()
+
+    now = datetime.now(UTC)
+    # Un article collecté pendant la passe a une `date_collecte` postérieure à l'instant de
+    # collecte : la période couverte s'arrête à la fin de l'analyse pour qu'il reste compté.
+    end = window_end if window_end and window_end >= now else now
+    start = window_start or end - timedelta(hours=compute_window_hours(end, profile_cfg.edition))
 
     with Session(eng) as session:
         query = select(RawArticle).where(RawArticle.statut_traitement == "brut")
@@ -210,6 +224,14 @@ def run_analysis(
             session.add(revue)
             session.flush()
         assert revue.id is not None
+
+        # Une passe de plus dans la journée élargit la période couverte, ne la réécrit pas
+        revue.coverage_from = (
+            min(start, as_utc(revue.coverage_from)) if revue.coverage_from else start
+        )
+        revue.coverage_to = max(end, as_utc(revue.coverage_to)) if revue.coverage_to else end
+        session.add(revue)
+        session.commit()
 
         # Pré-charger les sujets déjà liés à cette revue pour éviter tout doublon UNIQUE
         existing_links = session.exec(
