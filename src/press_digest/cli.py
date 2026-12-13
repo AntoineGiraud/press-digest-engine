@@ -20,14 +20,41 @@ app = typer.Typer(help="Moteur de veille presse quotidienne assistée par IA.")
 
 @app.command("check-profile")
 def check_profile() -> None:
-    """Valide la structure et les fichiers YAML du PROFILE_DIR actif."""
+    """Valide la structure, les YAML et les prompts du PROFILE_DIR actif."""
     typer.echo(f"Vérification du profil : {settings.profile_dir.resolve()}")
     cfg = settings.load_profile_config()
     themes = settings.load_themes()
     sources = settings.load_sources()
 
+    # Un prompt vide ne plante pas l'analyse, il ampute silencieusement la consigne éditoriale
+    prompts_dir = settings.profile_dir / "prompts"
+    empty = [
+        name
+        for name in ("context.md", "editorial.md")
+        if not (prompts_dir / name).is_file()
+        or not (prompts_dir / name).read_text(encoding="utf-8").strip()
+    ]
+    if empty:
+        typer.secho(
+            f"ERREUR — prompt(s) manquant(s) ou vide(s) : {', '.join(empty)}",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=1)
+
+    rss_sources = sum(1 for s in sources if s.methode_collecte == "rss")
     typer.echo(f"OK — Édition : {cfg.edition.nom}")
-    typer.echo(f"OK — {len(themes)} thématique(s), {len(sources)} source(s) chargée(s).")@app.command()
+    typer.echo(
+        f"OK — {len(themes)} thématique(s), {len(sources)} source(s) dont "
+        f"{rss_sources} collectable(s) en RSS."
+    )
+    if rss_sources < len(sources):
+        typer.echo(
+            f"Attention — {len(sources) - rss_sources} source(s) en méthode 'search' ne sont "
+            "pas encore collectées par le moteur."
+        )
+
+
+@app.command()
 def seed(
     demo: Annotated[
         bool, typer.Option("--demo", help="Injecte une revue de démo si la base est vide.")
