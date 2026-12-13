@@ -2,18 +2,18 @@
 
 Moteur open-source et agnostique de veille presse quotidienne assistée par intelligence artificielle.
 
-Conçu pour séparer strictement la **collecte déterministe** (flux RSS, APIs publiques, recherche web, datation et déduplication en base de données) de **l'analyse éditoriale** (filtrage, regroupement inter-médias, synthèse structurée et détection d'opportunités par LLM).
+Conçu pour séparer strictement la **collecte déterministe** (flux RSS, datation stricte et déduplication en base de données) de **l'analyse éditoriale** (filtrage, regroupement inter-médias, synthèse structurée et détection d'opportunités par LLM).
 
 ---
 
 ## Fonctionnalités clés
 
 - **Architecture découplée (Moteur / Profil)** : le code Python ne contient aucune règle métier en dur. Les thématiques, sources, libellés d'affichage et prompts éditoriaux sont chargés dynamiquement depuis un dossier externe (`PROFILE_DIR`).
-- **Collecte déterministe & respect des paywalls** : agrégation de flux RSS (`feedparser`), recherche web ciblée pour les sources sans RSS et extraction propre des extraits publics (`trafilatura`), sans aucun contournement de paywall.
+- **Collecte déterministe & respect des paywalls** : agrégation de flux RSS (`feedparser`) et extraction propre des extraits publics (`trafilatura`), sans aucun contournement de paywall. Les sources déclarées en méthode `search` (sans flux RSS) ne sont **pas encore collectées** : `check-profile` les signale et la roadmap les prend en charge.
 - **Mémoire et déduplication sur 7 jours** : regroupement des articles traitant d'un même événement en un sujet unique et distinction entre une information *nouvelle* et un *nouveau développement* sur un dossier suivi.
-- **Éditions adaptatives** : fenêtre de 24h en semaine, édition spéciale de 72h le lundi matin pour couvrir le week-end, et déclenchement manuel à la demande.
+- **Éditions adaptatives, et période couverte affichée** : fenêtre de 24h en semaine, 72h le lundi matin pour couvrir le week-end, déclenchement manuel à la demande. La fenêtre réellement appliquée est **enregistrée sur l'édition** (`coverage_from` / `coverage_to`) et rappelée en tête du rapport, avec le détail horaire en repli.
 - **Sorties IA structurées** : contrats JSON stricts via Pydantic (hiérarchisation de priorité 1 à 4, chiffres clés, impact cible et suggestions d'angles éditoriaux).
-- **Diffusion & Interface web** : envoi automatique d'un email HTML (+ export PDF), couplé à une interface légère (FastAPI + HTMX) pour consulter les archives, rechercher, sauvegarder des favoris, exporter vers Excel et générer des brouillons à la demande.
+- **Diffusion email & archives** : envoi automatique d'un email HTML (Resend), et archivage systématique du rapport dans `<PROFILE_DIR>/data/revues-presse/<date>_<type>.html`.
 - **Base de données portable** : modélisée avec `SQLModel` sur SQLite par défaut, prête pour une bascule transparente vers PostgreSQL.
 
 ---
@@ -26,12 +26,11 @@ press-digest-engine/            # Moteur générique (public)
 │   └── example_famille/        # Profil d'exemple (thématiques Famille & Société)
 ├── src/press_digest/
 │   ├── config.py               # Chargement .env + PROFILE_DIR
-│   ├── cli.py                  # Commandes CLI (seed, run-daily, serve)
+│   ├── cli.py                  # Commandes CLI (check-profile, seed, collect, analyze, render, run-daily)
 │   ├── db/                     # Modèles SQLModel, moteur DB et seed idempotent
-│   ├── collectors/             # Collecte RSS, recherche web et extraction texte
+│   ├── collectors/             # Collecte RSS et extraction de texte public
 │   ├── ai/                     # Schémas Pydantic, pipeline LLM et squelettes de prompts
-│   ├── delivery/               # Génération HTML/PDF et envoi email
-│   └── web/                    # Interface FastAPI + HTMX
+│   └── delivery/               # Génération HTML, archivage et envoi email
 └── tests/                      # Tests unitaires (SQLite en mémoire)
 ```
 
@@ -68,14 +67,25 @@ cp .env.example .env
 Variables principales dans `.env` :
 
 ```env
-DATABASE_URL=sqlite:///./press_digest.db
 PROFILE_DIR=./profiles/example_famille
+DATABASE_URL=sqlite:///./dev_example.db
 
-# Clés API (selon les fournisseurs choisis)
+# Moteur IA (endpoint compatible OpenAI : OpenAI, Gemini, Mistral, Ollama…)
 LLM_API_KEY=...
-SEARCH_API_KEY=...
-EMAIL_API_KEY=...
+# LLM_BASE_URL=
+LLM_MODEL=gpt-4o-mini
+
+# Envoi de la revue (optionnel)
+# RESEND_API_KEY=...
+# EMAIL_FROM=veille@mon-domaine.org
+# EMAIL_TO=com@mon-domaine.org
 ```
+
+Une même variable déclarée deux fois dans `.env` : **la dernière ligne gagne**. Pour garder un profil
+public et un profil privé, mettez-les dans deux fichiers (ou deux dépôts) plutôt qu'en double.
+Toutes les variables lues par le moteur sont listées dans `.env.example`.
+
+Le fichier `.env.example` documente aussi `TAVILY_API_KEY`, réservé au collecteur `search` de la roadmap.
 
 ### 3. Initialisation de la base de données
 
@@ -85,24 +95,57 @@ Charge les thématiques et les sources définies dans le profil actif (opératio
 uv run press-digest seed
 ```
 
-### 4. Lancer une veille ou l'interface web
+### 4. Lancer une veille
 
 ```bash
-# Exécuter le pipeline complet (collecte -> IA -> sauvegarde -> email)
+# Pipeline complet : collecte -> analyse IA -> rendu HTML archivé (-> envoi avec --send)
 uv run press-digest run-daily
-
-# Lancer l'interface web d'archives et de gestion
-uv run press-digest serve
+uv run press-digest run-daily --send
 ```
 
-Autres commandes pour actions manuelles
+Actions manuelles :
+
 ```bash
-uv run press-digest check-profile
-uv run press-digest seed
-uv run press-digest collect --hours 24
-uv run press-digest analyse
-uv run press-digest render
+uv run press-digest check-profile            # valide les YAML et exige des prompts non vides
+uv run press-digest seed                     # (et --demo pour une revue d'exemple)
+uv run press-digest collect --hours 24       # affiche la fenêtre appliquée et les flux en erreur
+uv run press-digest analyze                  # analyse les articles bruts par lots
+uv run press-digest render                   # preview + archive ; --no-archive, --archive-name
 ```
+
+---
+
+## Ce que couvre une édition
+
+Chaque revue porte la fenêtre réellement traitée, et plus seulement sa date de publication :
+
+- la **fenêtre de collecte** est calculée depuis le profil (`fenetre_semaine_heures`,
+  `fenetre_lundi_heures`) et remontée par le collecteur ;
+- `run-daily` l'enregistre sur l'édition (`revues_presse.coverage_from` / `coverage_to`) ; plusieurs
+  passes dans la même journée **élargissent** la période au lieu de l'écraser ;
+- le rapport affiche `Couvre du 11/12/2026 au 12/12/2026 — fenêtre 24 h`, l'heure au minute et le
+  fuseau (`edition.timezone`, appliqué au rendu) étant dans le détail repliable ;
+- les chiffres de la barre de synthèse (« articles scannés / retenus ») sont **bornés sur cette même
+  période**. Sur une édition antérieure à ce suivi, la synthèse l'indique explicitement
+  (« depuis l'origine de la veille ») plutôt que d'afficher un faux périmètre.
+
+Le HTML est stocké en base (`revues_presse.contenu_html`) et archivé dans
+`<PROFILE_DIR>/data/revues-presse/<date_edition>_<type_edition>.html`.
+
+---
+
+## Roadmap
+
+Ce que le moteur ne fait **pas encore**, bien que la documentation ou les dépendances l'évoquent :
+
+- **Interface web d'exploitation** (FastAPI + HTMX) : archives consultables, recherche, filtres,
+  favoris, export Excel, génération de brouillons à la demande. Les dépendances `fastapi`, `uvicorn`
+  et `openpyxl` sont déjà déclarées à cet effet.
+- **Collecteur `search`** pour les sources sans flux RSS (Tavily ou Serper).
+- **Export PDF** (`revues_presse.chemin_pdf` reste vide).
+- **Alembic** pour les migrations : le schéma évolue pour l'instant par ajout idempotent de colonnes
+  nullable (`db/engine.py::ensure_missing_columns`), ce qui suffit tant qu'aucune colonne NOT NULL
+  n'est ajoutée.
 
 ---
 
@@ -119,6 +162,10 @@ mon-profil/
     ├── context.md        # Ligne éditoriale, missions et règles de sélection
     └── editorial.md      # Ton journalistique et critères de priorité (P1–P4)
 ```
+
+Les deux fichiers de prompt sont **obligatoires et ne peuvent pas être vides** : `check-profile` échoue
+sinon, parce qu'un prompt vide ne casse pas le pipeline mais retire silencieusement la consigne
+éditoriale au LLM. Le profil d'exemple en fournit un modèle réutilisable.
 
 ---
 
