@@ -9,7 +9,7 @@ Conçu pour séparer strictement la **collecte déterministe** (flux RSS, datati
 ## Fonctionnalités clés
 
 - **Architecture découplée (Moteur / Profil)** : le code Python ne contient aucune règle métier en dur. Les thématiques, sources, libellés d'affichage et prompts éditoriaux sont chargés dynamiquement depuis un dossier externe (`PROFILE_DIR`).
-- **Collecte déterministe & respect des paywalls** : agrégation de flux RSS (`feedparser`) et extraction propre des extraits publics (`trafilatura`), sans aucun contournement de paywall. Les sources déclarées en méthode `search` (sans flux RSS) ne sont **pas encore collectées** : `check-profile` les signale et la roadmap les prend en charge.
+- **Collecte déterministe & respect des paywalls** : agrégation de flux RSS (`feedparser`) et extraction propre des extraits publics (`trafilatura`), sans aucun contournement de paywall ni contournement d'anti-bot. `check-profile --sonder-flux` retrouve les flux RSS qui existent mais ne sont pas déclarés ; les sources réellement muettes sont **comptées et nommées**, pas silencieusement ignorées.
 - **Mémoire et déduplication sur 7 jours** : regroupement des articles traitant d'un même événement en un sujet unique et distinction entre une information *nouvelle* et un *nouveau développement* sur un dossier suivi.
 - **Éditions adaptatives, et période couverte affichée** : fenêtre de 24h en semaine, 72h le lundi matin pour couvrir le week-end, déclenchement manuel à la demande. La fenêtre réellement appliquée est **enregistrée sur l'édition** (`coverage_from` / `coverage_to`) et rappelée en tête du rapport, avec le détail horaire en repli.
 - **Sorties IA structurées** : contrats JSON stricts via Pydantic (hiérarchisation de priorité 1 à 4, chiffres clés, impact cible et suggestions d'angles éditoriaux).
@@ -107,9 +107,11 @@ Actions manuelles :
 
 ```bash
 uv run press-digest check-profile            # valide les YAML et exige des prompts non vides
-uv run press-digest seed                     # (et --demo pour une revue d'exemple)
+uv run press-digest check-profile --sonder-flux   # sonde les sources muettes (lecture seule)
+uv run press-digest seed                     # synchronise le profil (et --demo pour une revue)
 uv run press-digest collect --hours 24       # affiche la fenêtre appliquée et les flux en erreur
-uv run press-digest analyze                  # analyse les articles bruts par lots
+uv run press-digest analyze                  # analyse les lots en attente
+uv run press-digest analyze --rejouer-erreurs    # renvoie au LLM les lots restés en échec
 uv run press-digest render                   # preview + archive ; --no-archive, --archive-name
 ```
 
@@ -134,6 +136,32 @@ Le HTML est stocké en base (`revues_presse.contenu_html`) et archivé dans
 
 ---
 
+## Rien ne disparaît en silence
+
+Chaque article envoyé au LLM repart avec **un statut terminal** ; aucun ne peut rester
+invisiblement dans la file du prochain lot, parce qu'un lot perdu faisait taire 15 articles sans
+que l'édition le dise.
+
+| `statut_traitement` | Sens | Issue |
+| --- | --- | --- |
+| `brut` | En attente d'analyse | traité à la passe suivante |
+| `filtre` | Retenu dans un sujet de la revue | — |
+| `ignore` | Le modèle l'a écarté (hors sujet, doublon, marronnier) | — |
+| `erreur_analyse` | Lot en échec après retries et découpage | `analyze --rejouer-erreurs` |
+| `non_classe` | Le modèle n'en a parlé nulle part | `analyze --rejouer-non-classes` |
+
+La boucle d'analyse retry trois fois avec backoff, **decoupe un lot qui échoue jusqu'à isoler
+l'article fautif** (un seul titre toxique ne doit pas coûter 14 analyses), et s'arrête
+immédiatement sur une erreur de configuration (`LLM_API_KEY`, `LLM_MODEL`) plutôt que de
+multiplier les appels vers un endpoint mort. La passe rend un bilan chiffré affiché par la CLI
+(« 3/4 lot(s) analysé(s) … ») et, s'il manque des articles, **le rapport HTML le dit** sous la
+période couverte.
+
+Une passe qui n'analyse rien ne laisse **aucune édition fantôme** : la revue du jour n'est écrite
+que si au moins un lot a abouti.
+
+---
+
 ## Roadmap
 
 Ce que le moteur ne fait **pas encore**, bien que la documentation ou les dépendances l'évoquent :
@@ -141,7 +169,16 @@ Ce que le moteur ne fait **pas encore**, bien que la documentation ou les dépen
 - **Interface web d'exploitation** (FastAPI + HTMX) : archives consultables, recherche, filtres,
   favoris, export Excel, génération de brouillons à la demande. Les dépendances `fastapi`, `uvicorn`
   et `openpyxl` sont déjà déclarées à cet effet.
-- **Collecteur `search`** pour les sources sans flux RSS (Tavily ou Serper).
+- **Collecteur `search`** pour les sources sans aucun point d'entrée machine. Le travail de
+  repérage est fait par `check-profile --sonder-flux`, qui probe les chemins usuels
+  (`/rss.xml`, `/feed/`, …) et les liens `<link rel=alternate>` : sur un profil de 19 sources,
+  **4 sources déclarées `search` avaient en fait un flux RSS gratuit** et collectent maintenant
+  (20 articles sur 36 lors de la première passe). Restent 3 sources réellement muettes : l'une
+  répond 200 avec sa propre page 404 sur tous les chemins, les deux autres opposent un anti-bot
+  (Radware, 503) qui bloque aussi une requête de navigateur — et le moteur ne force pas un
+  anti-bot, par construction. Seule issue conforme pour elles : l'index d'un moteur de recherche.
+  À ce volume (4 requêtes/jour ≈ 120 crédits/mois), le plan gratuit Tavily (1 000 crédits/mois,
+  sans carte bancaire) suffit largement : c'est une dépendance et une clé de plus, pas une dépense.
 - **Export PDF** (`revues_presse.chemin_pdf` reste vide).
 - **Alembic** pour les migrations : le schéma évolue pour l'instant par ajout idempotent de colonnes
   nullable (`db/engine.py::ensure_missing_columns`), ce qui suffit tant qu'aucune colonne NOT NULL
@@ -162,6 +199,10 @@ mon-profil/
     ├── context.md        # Ligne éditoriale, missions et règles de sélection
     └── editorial.md      # Ton journalistique et critères de priorité (P1–P4)
 ```
+
+Une source déjà en base est **reconnue par son nom** : changer son `url_flux` dans le YAML met sa
+ligne à jour au lieu d'en créer un doublon, et les articles déjà collectés suivent. Une source
+retirée du YAML reste en base (des articles s'y rattachent) et `seed` la signale comme orpheline.
 
 Les deux fichiers de prompt sont **obligatoires et ne peuvent pas être vides** : `check-profile` échoue
 sinon, parce qu'un prompt vide ne casse pas le pipeline mais retire silencieusement la consigne
