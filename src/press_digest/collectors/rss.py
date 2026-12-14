@@ -25,7 +25,7 @@ class CollectionReport:
     failed_sources: tuple[str, ...] = field(default_factory=tuple)
 
 
-def _parse_entry_date(entry: feedparser.FeedParserDict) -> datetime | None:
+def parse_entry_date(entry: feedparser.FeedParserDict) -> datetime | None:
     parsed = entry.get("published_parsed") or entry.get("updated_parsed")
     if isinstance(parsed, struct_time):
         return datetime(*parsed[:6], tzinfo=UTC)
@@ -82,7 +82,7 @@ def collect_rss_sources(
                     skipped += 1
                     continue
 
-                pub_date = _parse_entry_date(entry)
+                pub_date = parse_entry_date(entry)
                 if pub_date is None or pub_date < window_start:
                     skipped += 1
                     continue
