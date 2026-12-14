@@ -34,13 +34,16 @@ def _digest(raw_id: int) -> DigestOutput:
     )
 
 
-def _add_article(session: Session, source_id: int, marker: str) -> None:
+def _add_article(
+    session: Session, source_id: int, marker: str, collecte: datetime | None = None
+) -> None:
     session.add(
         RawArticle(
             source_id=source_id,
             url=f"https://example.org/{marker}",
             titre=f"Article {marker}",
             date_publication=datetime.now(UTC),
+            date_collecte=collecte or datetime.now(UTC),
         )
     )
     session.commit()
@@ -115,14 +118,17 @@ def test_une_seconde_passe_elargit_la_periode_sans_la_reecrire(
         assert revue.coverage_to == seconde[1]
 
 
-def test_a_defaut_la_fenetre_vient_des_seuils_du_profil(
+def test_a_defaut_la_fenetre_est_celle_des_articles_retenus(
     in_memory_engine: Engine, app_settings: Settings, monkeypatch: pytest.MonkeyPatch, seeded: int
 ) -> None:
+    """Sans fenêtre de collecte, l'édition annonce la période des articles qu'elle analyse."""
     monkeypatch.setattr(
         "press_digest.ai.pipeline._call_llm",
         lambda *args, **kwargs: _digest(1),
     )
-    avant = datetime.now(UTC)
+    rattrape = datetime.now(UTC) - timedelta(days=5)
+    with Session(in_memory_engine) as session:
+        _add_article(session, seeded, "rattrape", collecte=rattrape)
 
     bilan = run_analysis(target_engine=in_memory_engine, app_settings=app_settings)
     revue_id = bilan.revue_id
@@ -131,8 +137,6 @@ def test_a_defaut_la_fenetre_vient_des_seuils_du_profil(
     with Session(in_memory_engine) as session:
         revue = session.get(RevuePresse, revue_id)
         assert revue is not None
-        assert revue.coverage_from is not None and revue.coverage_to is not None
-        span = revue.coverage_to - revue.coverage_from
-        # Le profil d'exemple déclare 24 h en semaine, 72 h le lundi
-        attendu = timedelta(hours=72 if avant.weekday() == 0 else 24)
-        assert attendu <= span <= attendu + timedelta(minutes=5)
+        # Pas la règle 24 h du profil : les 5 jours attendus dans la base doivent se voir
+        assert revue.coverage_from == rattrape
+        assert revue.coverage_to and revue.coverage_to >= datetime.now(UTC) - timedelta(minutes=1)

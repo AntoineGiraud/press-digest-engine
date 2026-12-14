@@ -26,7 +26,8 @@ press-digest-engine/            # Moteur générique (public)
 ├── profiles/
 │   └── example_famille/        # Profil d'exemple (thématiques Famille & Société)
 ├── src/press_digest/
-│   ├── config.py               # Chargement .env + PROFILE_DIR
+│   ├── config.py               # Chargement .env + PROFILE_DIR, fenêtre de l'édition
+│   ├── period.py               # La période couverte : jours calendaires ou fenêtre glissante
 │   ├── cli.py                  # Commandes CLI (check-profile, seed, collect, analyze, render, run-daily)
 │   ├── db/                     # Modèles SQLModel, moteur DB et seed idempotent
 │   ├── collectors/             # Collecte RSS et extraction de texte public
@@ -111,7 +112,9 @@ Actions manuelles :
 uv run press-digest check-profile            # valide les YAML et exige des prompts non vides
 uv run press-digest check-profile --sonder-flux   # sonde les sources muettes (lecture seule)
 uv run press-digest seed                     # synchronise le profil (et --demo pour une revue)
-uv run press-digest collect --hours 24       # affiche la fenêtre appliquée et les flux en erreur
+uv run press-digest collect                  # 24 h (72 h le lundi), fenêtre appliquée affichée
+uv run press-digest collect --last 5         # rattrape 5 jours calendaires
+uv run press-digest collect --from 2026-12-01  # rattrape depuis cette date incluse
 uv run press-digest analyze                  # analyse les lots en attente
 uv run press-digest analyze --rejouer-erreurs    # renvoie au LLM les lots restés en échec
 uv run press-digest render                   # récap du jour ; voir « Récap de période » ci-dessous
@@ -123,15 +126,14 @@ uv run press-digest render                   # récap du jour ; voir « Récap d
 
 Chaque revue porte la fenêtre réellement traitée, et plus seulement sa date de publication :
 
-- la **fenêtre de collecte** est calculée depuis le profil (`fenetre_semaine_heures`,
-  `fenetre_lundi_heures`) et remontée par le collecteur ;
+- la **fenêtre de collecte** vient du profil (`edition.fenetre_heures` : `fenetre_semaine_heures`,
+  72 h le lundi) ; `collect --last/--from` la remplace par des jours calendaires ;
 - `run-daily` l'enregistre sur l'édition (`revues_presse.coverage_from` / `coverage_to`) ; plusieurs
-  passes dans la même journée **élargissent** la période au lieu de l'écraser ;
-- le rapport affiche `Couvre du 11/12/2026 au 12/12/2026 — fenêtre 24 h`, l'heure au minute et le
-  fuseau (`edition.timezone`, appliqué au rendu) étant dans le détail repliable ;
-- les chiffres de la barre de synthèse (« articles scannés / retenus ») sont **bornés sur cette même
-  période**. Sur une édition antérieure à ce suivi, la synthèse l'indique explicitement
-  (« depuis l'origine de la veille ») plutôt que d'afficher un faux périmètre ;
+  passes dans la même journée **élargissent** la période au lieu de l'écraser. Un `analyze` seul, qui
+  ne connaît pas la collecte, la prend sur `min(date_collecte)` des articles qu'il traite ;
+- le document, lui, n'annonce que sa date (`Édition du 12 déc. 2026`, « · couvre le week-end » le
+  lundi) : la fenêtre vécue se lit dans la ligne de sortie CLI ;
+- les compteurs de la ligne de synthèse sont **bornés sur cette période** ;
 - les sujets sont classés **par priorité (P1 → P4)** dans l'édition comme dans le récap de période,
   à priorité égale l'ordre d'enregistrement en base est conservé.
 
@@ -153,6 +155,10 @@ Le récap **recompose ce qui a déjà été analysé** : sujets portés par un a
 dans la plage, articles listés et compteurs bornés dessus. Aucun appel LLM, rien écrit en base — le HTML
 et son archive `recap_<from>_au_<to>.html` sont les seuls artefacts. Plage vide : rien n'est écrit,
 code de sortie 1.
+
+`collect` et `render` parlent la même grammaire (`--last` / `--from`, même fuseau), mais ne filtrent pas
+sur la même date : la collecte regarde `date_publication`, le récap `date_collecte`. Un article
+rattrapé aujourd'hui entre donc dans le récap d'aujourd'hui.
 
 `--revue-id` reste le seul mode fidèle à une édition **telle qu'envoyée** : les résumés `Sujet` sont
 réécrits à chaque passe, donc recomposer une semaine ne rend pas le texte publié ce jour-là.
@@ -202,7 +208,7 @@ Ce que le moteur ne fait **pas encore**, bien que la documentation ou les dépen
   anti-bot, par construction. Seule issue conforme pour elles : l'index d'un moteur de recherche.
   À ce volume (4 requêtes/jour ≈ 120 crédits/mois), le plan gratuit Tavily (1 000 crédits/mois,
   sans carte bancaire) suffit largement : c'est une dépendance et une clé de plus, pas une dépense.
-- **Export PDF** (`revues_presse.chemin_pdf` reste vide).
+- **Export PDF**.
 - **Alembic** pour les migrations : le schéma évolue pour l'instant par ajout idempotent de colonnes
   nullable (`db/engine.py::ensure_missing_columns`), ce qui suffit tant qu'aucune colonne NOT NULL
   n'est ajoutée.

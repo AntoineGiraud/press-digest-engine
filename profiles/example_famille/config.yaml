@@ -5,7 +5,6 @@ edition:
   fenetre_semaine_heures: 24
   fenetre_lundi_heures: 72
   memoire_dedup_jours: 7
-  top_prioritaires_max: 5
 
 affichage:
   couleur_primaire: "#1E3A5F"

@@ -1,45 +1,8 @@
-"""Formats et bornes de dates du rapport, sans laisser la locale de l'hôte dans le HTML."""
+"""Formats FR du rapport et ce qu'une période a à dire d'elle-même, sans la locale de l'hôte."""
 
-from datetime import UTC, date, datetime, time, timedelta
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from datetime import date, datetime
 
-from press_digest.db.models import as_utc
-
-
-def fr_date(value: datetime | date | None) -> str:
-    """Date numérique : `strftime('%A')` et `'%B'` dépendent de la locale de l'hôte."""
-    return value.strftime("%d/%m/%Y") if value else ""
-
-
-def fr_datetime(value: datetime | None) -> str:
-    return value.strftime("%d/%m/%Y %H:%M") if value else ""
-
-
-def zone(nom: str) -> ZoneInfo:
-    try:
-        return ZoneInfo(nom)
-    except (ZoneInfoNotFoundError, ValueError):
-        return ZoneInfo("UTC")
-
-
-def local(value: datetime | None, nom_zone: str) -> datetime | None:
-    return as_utc(value).astimezone(zone(nom_zone)) if value is not None else None
-
-
-def jour(value: datetime, nom_zone: str) -> date:
-    """Jour calendaire dans le fuseau de l'édition : ce que le lecteur voit dans l'en-tête."""
-    return as_utc(value).astimezone(zone(nom_zone)).date()
-
-
-def minuit_jour(jour_cible: date, nom_zone: str) -> datetime:
-    """Début de journée calendaire dans le fuseau du profil, ramenée en UTC."""
-    return datetime.combine(jour_cible, time.min, tzinfo=zone(nom_zone)).astimezone(UTC)
-
-
-def fin_jour(jour_cible: date, nom_zone: str) -> datetime:
-    """Dernière seconde de la journée : une date de fin demandée à la CLI est inclusive."""
-    return minuit_jour(jour_cible + timedelta(days=1), nom_zone) - timedelta(seconds=1)
-
+from press_digest.period import Periode, jour
 
 MOIS_COURTS = (
     "janv.",
@@ -55,6 +18,15 @@ MOIS_COURTS = (
     "nov.",
     "déc.",
 )
+
+
+def fr_date(value: datetime | date | None) -> str:
+    """Date numérique : `strftime('%A')` et `'%B'` dépendent de la locale de l'hôte."""
+    return value.strftime("%d/%m/%Y") if value else ""
+
+
+def fr_datetime(value: datetime | None) -> str:
+    return value.strftime("%d/%m/%Y %H:%M") if value else ""
 
 
 def fr_date_courte(value: datetime | date | None) -> str:
@@ -77,3 +49,25 @@ def fr_intervalle(debut: date | None, fin: date | None) -> str:
     if debut.month == fin.month:
         return f"du {debut_quant} au {fr_date_courte(fin)}"
     return f"du {debut_quant} {MOIS_COURTS[debut.month - 1]} au {fr_date_courte(fin)}"
+
+
+def libelle_periode(periode: Periode) -> str:
+    """`du 8 au 14 déc. 2026`, `le 3 déc. 2026` : une journée ne se dit pas en plage."""
+    return fr_intervalle(jour(periode.start, periode.timezone), jour(periode.end, periode.timezone))
+
+
+def duree_periode(periode: Periode) -> str:
+    """Vide sur une journée : la date l'a déjà dit, la durée ferait double emploi."""
+    jours = periode.jours
+    return "" if jours < 2 else f"{jours} jours"
+
+
+def puce_periode(periode: Periode) -> str:
+    """La puce de l'en-tête : `7 j` sur une plage, rien sur une journée."""
+    return "" if periode.jours < 2 else f"{periode.jours} j"
+
+
+def nom_fichier_periode(periode: Periode) -> str:
+    """Nom d'archive : la date seule sur une journée, les deux bornes sur une plage."""
+    debut, fin = jour(periode.start, periode.timezone), jour(periode.end, periode.timezone)
+    return f"recap_{debut}.html" if debut == fin else f"recap_{debut}_au_{fin}.html"

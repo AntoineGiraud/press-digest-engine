@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from sqlmodel import Session, col, select
@@ -20,78 +20,8 @@ from press_digest.db.models import (
     Thematique,
     as_utc,
 )
-from press_digest.report.dates import (
-    fin_jour,
-    fr_date,
-    fr_date_courte,
-    fr_intervalle,
-    jour,
-    minuit_jour,
-)
-
-
-@dataclass(frozen=True)
-class Periode:
-    """Plage couverte par un rapport : bornes décidées dans le fuseau de l'édition, stockées UTC."""
-
-    start: datetime
-    end: datetime
-    timezone: str = "UTC"
-
-    @classmethod
-    def derniers_jours(cls, nb_jours: int, timezone: str, now: datetime | None = None) -> "Periode":
-        """Les N derniers jours calendaires du fuseau, bornés à `now`."""
-        if nb_jours < 1:
-            msg = "Une période doit couvrir au moins 1 jour."
-            raise ValueError(msg)
-        current = now or datetime.now(UTC)
-        return cls(
-            start=minuit_jour(jour(current, timezone) - timedelta(days=nb_jours - 1), timezone),
-            end=as_utc(current),
-            timezone=timezone,
-        )
-
-    @classmethod
-    def entre_dates(cls, debut: date, fin: date, timezone: str) -> "Periode":
-        """Dates inclusives : `fin` court jusqu'à la dernière seconde de sa journée locale."""
-        if fin < debut:
-            msg = f"Période inversée : {fr_date(fin)} est avant {fr_date(debut)}."
-            raise ValueError(msg)
-        return cls(
-            start=minuit_jour(debut, timezone), end=fin_jour(fin, timezone), timezone=timezone
-        )
-
-    @property
-    def jours(self) -> int:
-        """Jours calendaires touchés dans le fuseau, jamais la durée convertie en heures."""
-        return (jour(self.end, self.timezone) - jour(self.start, self.timezone)).days + 1
-
-    @property
-    def libelle(self) -> str:
-        """`du 8 au 14 déc. 2026`, `le 3 déc. 2026` : une journée ne se dit pas en plage."""
-        return fr_intervalle(jour(self.start, self.timezone), jour(self.end, self.timezone))
-
-    @property
-    def duree_courte(self) -> str:
-        """La puce de la ligne de synthèse : `7 j`, `1 j`."""
-        return f"{self.jours} j"
-
-    @property
-    def nom_fichier(self) -> str:
-        """Nom d'archive : la date seule sur une journée, les deux bornes sur une plage."""
-        debut, fin = jour(self.start, self.timezone), jour(self.end, self.timezone)
-        return f"recap_{debut}.html" if debut == fin else f"recap_{debut}_au_{fin}.html"
-
-    @property
-    def duree(self) -> str:
-        """Vide sur une journée : la date l'a déjà dit, la durée ferait double emploi."""
-        jours = self.jours
-        return "" if jours < 2 else f"{jours} jours"
-
-    def contient(self, value: datetime | None) -> bool:
-        if value is None:
-            return False
-        return as_utc(self.start) <= as_utc(value) <= as_utc(self.end)
+from press_digest.period import Periode, jour
+from press_digest.report.dates import fr_date_courte, fr_intervalle, libelle_periode, puce_periode
 
 
 @dataclass(frozen=True)
@@ -176,7 +106,7 @@ def _assemble(
     scope: str,
     coverage_start: datetime | None,
     coverage_end: datetime | None,
-    duree_courte: str,
+    puce: str,
     titre: str | None,
 ) -> dict[str, Any]:
     """Un assemblage pour les deux modes : sujets retenus, compteurs et période annoncée."""
@@ -186,9 +116,9 @@ def _assemble(
         if coverage_start is None or coverage_end is None
         else fr_intervalle(jour(coverage_start, tz), jour(coverage_end, tz))
     )
-    synthese = f"{interval}" if interval else ""
-    if "1 j" not in duree_courte:
-        synthese += f" → {duree_courte}"
+    synthese = interval
+    if puce:
+        synthese += f" → {puce}"
     themes = session.exec(select(Thematique)).all()
     theme_map = {t.id: t.libelle for t in themes if t.id is not None}
     all_sources = session.exec(select(Source)).all()
@@ -297,7 +227,7 @@ def contexte_edition(
     # Un second `analyze` le même jour élargit la fenêtre : les compteurs suivent cette fenêtre
     perimetre = _bornes(tous, revue.coverage_from, revue.coverage_to)
     scope = "edition" if perimetre is not None else "base"
-    duree_courte = (
+    puce = (
         ""
         if revue.coverage_from is None or revue.coverage_to is None
         else f"{_heures(revue.coverage_from, revue.coverage_to)} h"
@@ -314,7 +244,7 @@ def contexte_edition(
         scope=scope,
         coverage_start=revue.coverage_from,
         coverage_end=revue.coverage_to,
-        duree_courte=duree_courte,
+        puce=puce,
         titre=fr_date_courte(revue.date_edition),
     )
 
@@ -343,6 +273,6 @@ def contexte_periode(
         scope="periode",
         coverage_start=periode.start,
         coverage_end=periode.end,
-        duree_courte=periode.duree_courte,
-        titre=periode.libelle,
+        puce=puce_periode(periode),
+        titre=libelle_periode(periode),
     )

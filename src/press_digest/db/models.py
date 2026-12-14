@@ -54,7 +54,6 @@ class Sujet(SQLModel, table=True):
     priorite: int = Field(ge=1, le=4)
     justification_priorite: str = ""
     type_rubrique: str = "actu"  # actu | etude | veille_ecosysteme
-    est_sauvegarde: bool = False
     first_seen_at: datetime = Field(default_factory=utcnow)
     last_updated_at: datetime = Field(default_factory=utcnow)
 
@@ -83,7 +82,6 @@ class RevuePresse(SQLModel, table=True):
     coverage_from: datetime | None = None
     coverage_to: datetime | None = None
     contenu_html: str = ""
-    chemin_pdf: str | None = None
     envoyee_le: datetime | None = None
 
 
@@ -93,7 +91,6 @@ class RevueSujet(SQLModel, table=True):
     revue_id: int = Field(foreign_key="revues_presse.id", primary_key=True)
     sujet_id: int = Field(foreign_key="sujets.id", primary_key=True)
     statut_nouveaute: str = "nouveau"  # nouveau | nouveau_developpement
-    est_prioritaire_jour: bool = False
 
 
 class OpportuniteCom(SQLModel, table=True):
@@ -105,4 +102,3 @@ class OpportuniteCom(SQLModel, table=True):
     angle_editorial: str
     message_principal: str
     degre_urgence: str
-    brouillon_genere: str | None = None

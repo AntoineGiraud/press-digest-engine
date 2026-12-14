@@ -89,7 +89,7 @@ def _make_revue(
     return revue.id
 
 
-def test_la_periode_couverte_n_est_dite_qu_en_ligne_de_synthese(
+def test_la_fenetre_de_collecte_ne_sort_pas_dans_le_document(
     in_memory_engine: Engine, app_settings: Settings
 ) -> None:
     seed_from_profile(target_engine=in_memory_engine, app_settings=app_settings)
@@ -101,9 +101,9 @@ def test_la_periode_couverte_n_est_dite_qu_en_ligne_de_synthese(
     )
     text = flat(html)
 
-    assert "Synthèse 24 h (du 11 au 12 déc. 2026) :" in text
+    # La fenêtre vécue se lit dans la ligne CLI (`coverage_summary`), pas dans le document
     assert "Édition du 12 déc. 2026" in text
-    # Plus rien ne répète la plage : ni ligne « Couvre … », ni détail repliable
+    assert "du 11 au 12 déc." not in text
     assert "Couvre" not in text
     assert "Détails de collecte" not in text
     assert "11/12/2026" not in text
@@ -121,11 +121,9 @@ def test_stats_bornees_sur_la_periode_couverte(
     )
     text = flat(html)
 
-    assert "Synthèse 24 h (du 11 au 12 déc. 2026) :" in text
-    assert "2 articles scannés" in text
-    assert "1 retenus" in text
+    assert "1 / 2 articles retenus" in text
     # Les 3 articles collectés hors fenêtre restent hors décompte
-    assert "5 articles scannés" not in text
+    assert "/ 5 articles retenus" not in text
 
 
 def test_repli_sur_toute_la_base_sans_periode(
@@ -140,8 +138,7 @@ def test_repli_sur_toute_la_base_sans_periode(
     )
     text = flat(html)
 
-    assert "Synthèse (depuis l'origine de la veille) :" in text
-    assert "5 articles scannés" in text
+    assert "4 / 5 articles retenus" in text
     assert "Couvre du" not in text
 
 

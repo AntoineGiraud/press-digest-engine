@@ -23,7 +23,6 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
 from press_digest.ai.schemas import DigestOutput, SujetOutput
-from press_digest.collectors.rss import compute_window_hours
 from press_digest.config import Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import (
@@ -229,7 +228,6 @@ def _persist_batch(
                     revue_id=revue_id,
                     sujet_id=sujet.id,
                     statut_nouveaute=s_out.statut_nouveaute,
-                    est_prioritaire_jour=s_out.est_prioritaire_jour,
                 )
             )
             linked_sujet_ids.add(sujet.id)
@@ -405,9 +403,9 @@ def run_analysis(
 ) -> AnalysisReport:
     """Analyse les articles en attente par lots et complète la revue du jour.
 
-    `window_start` / `window_end` : la fenêtre réellement appliquée par la collecte ; à défaut on
-    rejoue la règle du profil (24h, 72h le lundi) depuis `now`. `retry_statuts` élargit la
-    sélection aux statuts d'échec pour rejouer explicitement une passe précédente.
+    `window_start` / `window_end` : la fenêtre réellement appliquée par la collecte. Sans elles, la
+    période couverte est prise sur les articles retenus (`min(date_collecte)`). `retry_statuts`
+    élargit la sélection aux statuts d'échec pour rejouer explicitement une passe précédente.
     """
     eng = target_engine or default_engine
     cfg = app_settings or settings
@@ -417,7 +415,7 @@ def run_analysis(
     # Un article collecté pendant la passe a une `date_collecte` postérieure à l'instant de
     # collecte : la période couverte s'arrête à la fin de l'analyse pour qu'il reste compté.
     end = window_end if window_end and window_end >= now else now
-    start = window_start or end - timedelta(hours=compute_window_hours(end, profile_cfg.edition))
+    start = window_start
 
     if not cfg.llm_api_key:
         raise ErreurAnalyseFatale("LLM_API_KEY manquant — aucune analyse possible.")
@@ -431,6 +429,11 @@ def run_analysis(
         raw_articles = session.exec(query).all()
         if not raw_articles:
             return AnalysisReport(revue_id=None)
+
+        # `analyze` seul ne connaît pas la fenêtre de collecte : la période couverte est celle des
+        # articles retenus, sinon un rattrapage de 5 jours s'annoncerait « fenêtre 24 h ».
+        if start is None:
+            start = min(as_utc(a.date_collecte) for a in raw_articles)
 
         # Un article rejoué repart de `brut` : c'est l'état qui permet de repérer les oublis
         for article in raw_articles:

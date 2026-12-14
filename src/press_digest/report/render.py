@@ -10,13 +10,13 @@ from sqlmodel import Session, col, select
 from press_digest.config import Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import RevuePresse
+from press_digest.period import Periode
 from press_digest.report.context import (
     BilanPeriode,
-    Periode,
     contexte_edition,
     contexte_periode,
 )
-from press_digest.report.dates import fr_date_courte
+from press_digest.report.dates import fr_date_courte, nom_fichier_periode
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 ARCHIVE_SUBFOLDER = ("data", "revues-presse")
@@ -108,7 +108,7 @@ def archive_periode_html(
 ) -> Path:
     """Archive un récap de période à côté des éditions, sous un nom qui porte ses deux bornes."""
     cfg = app_settings or settings
-    filename = name or periode.nom_fichier
+    filename = name or nom_fichier_periode(periode)
 
     folder = cfg.profile_dir.joinpath(*ARCHIVE_SUBFOLDER)
     folder.mkdir(parents=True, exist_ok=True)

@@ -20,7 +20,6 @@ données présentes dans les extraits fournis, sinon chaîne vide.
 
 Contraintes de tri :
 
-- Une édition ne compte pas plus de `top_prioritaires_max` sujets en `est_prioritaire_jour = true`.
 - Un `nouveau_developpement` peut monter d'un cran si le fait nouveau est décisif — le dire dans
   `justification_priorite`.
 - `justification_priorite` explique le **pourquoi du cran**, en une phrase, sans répéter le résumé.

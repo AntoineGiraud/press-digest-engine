@@ -25,7 +25,6 @@ class SujetOutput(BaseModel):
         default=None,
         description="ID du sujet récent s'il s'agit d'un nouveau développement, sinon null",
     )
-    est_prioritaire_jour: bool = False
     opportunites: list[OpportuniteOutput] = Field(default_factory=list)
 
 

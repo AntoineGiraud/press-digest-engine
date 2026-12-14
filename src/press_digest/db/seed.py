@@ -222,13 +222,11 @@ def seed_demo_data(target_engine: Engine | None = None) -> int | None:
                     revue_id=revue.id,
                     sujet_id=sujet_1.id,
                     statut_nouveaute="nouveau",
-                    est_prioritaire_jour=True,
                 ),
                 RevueSujet(
                     revue_id=revue.id,
                     sujet_id=sujet_2.id,
                     statut_nouveaute="nouveau_developpement",
-                    est_prioritaire_jour=False,
                 ),
                 OpportuniteCom(
                     sujet_id=sujet_1.id,

@@ -6,8 +6,9 @@ from sqlmodel import Session, col, select
 from press_digest.config import Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import RevuePresse, as_utc
-from press_digest.report.context import BilanPeriode, Periode
-from press_digest.report.dates import fr_intervalle, jour, local
+from press_digest.period import Periode, jour, local
+from press_digest.report.context import BilanPeriode
+from press_digest.report.dates import duree_periode, fr_intervalle, libelle_periode
 
 
 def coverage_summary(
@@ -38,9 +39,10 @@ def coverage_summary(
 
 def periode_summary(periode: Periode, bilan: BilanPeriode) -> str:
     """La plage demandée, puis ce qu'elle a vraiment donné ; date seule sur une journée."""
-    duree = f" — {periode.duree}" if periode.duree else ""
+    duree = duree_periode(periode)
+    annonce = libelle_periode(periode).capitalize() + (f" — {duree}" if duree else "")
     return (
-        f"{periode.libelle.capitalize()}{duree} : {bilan.nb_articles} article(s) arrivé(s), "
+        f"{annonce} : {bilan.nb_articles} article(s) arrivé(s), "
         f"{bilan.nb_sujets} sujet(s) retenu(s)."
     )
 

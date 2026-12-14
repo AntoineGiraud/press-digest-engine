@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -13,7 +14,11 @@ class EditionConfig(BaseModel):
     fenetre_semaine_heures: int = 24
     fenetre_lundi_heures: int = 72
     memoire_dedup_jours: int = 7
-    top_prioritaires_max: int = 5
+
+    def fenetre_heures(self, now: datetime | None = None) -> int:
+        """72 h le lundi (couvre le week-end), 24 h du mardi au dimanche."""
+        current = now or datetime.now(UTC)
+        return self.fenetre_lundi_heures if current.weekday() == 0 else self.fenetre_semaine_heures
 
 
 class AffichageConfig(BaseModel):

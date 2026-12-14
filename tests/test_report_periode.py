@@ -22,8 +22,8 @@ from press_digest.db.models import (
     Thematique,
 )
 from press_digest.db.seed import seed_from_profile
-from press_digest.report.context import Periode
-from press_digest.report.dates import fr_intervalle
+from press_digest.period import Periode
+from press_digest.report.dates import fr_intervalle, nom_fichier_periode
 from press_digest.report.render import (
     archive_periode_html,
     render_periode_html,
@@ -132,7 +132,7 @@ def test_suit_un_sujet_jamais_publie_mais_porte_par_un_article_de_la_plage(
     assert "Sujet hors plage" not in texte
 
 
-def test_la_synthese_annonce_la_plage_en_jours(base: Engine, app_settings: Settings) -> None:
+def test_len_tete_annonce_la_plage_en_jours(base: Engine, app_settings: Settings) -> None:
     with Session(base) as session:
         theme_id, source_id = _identifiants(session)
         _article(
@@ -142,10 +142,9 @@ def test_la_synthese_annonce_la_plage_en_jours(base: Engine, app_settings: Setti
     _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
     texte = flat(html)
 
-    assert "Synthèse 7 j (du 1er au 7 déc. 2026) :" in texte
-    assert re.search(r"1 article scanné sur \d+ sources", texte)
-    assert "Récap de période" in texte
-    # Dans le corps, la plage n'est dite qu'une fois (le <title> la porte pour l'onglet et l'objet)
+    assert "du 1er au 7 déc. 2026 → 7 j" in texte
+    assert "1 / 1 articles retenus" in texte
+    # Dans le corps, la plage n'est dite qu'une fois (le <title> la porte pour l'onglet)
     assert flat(html.split("</head>")[1]).count("1er au 7 déc. 2026") == 1
     assert "Édition du" not in texte
     assert "Détails de collecte" not in texte
@@ -163,9 +162,8 @@ def test_compteurs_sur_la_periode_selectionnee(base: Engine, app_settings: Setti
     _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
     texte = flat(html)
 
-    assert "Synthèse 7 j (du 1er au 7 déc. 2026) :" in texte
-    assert "2 articles scannés" in texte
-    assert "6 articles scannés" not in texte
+    assert "2 / 2 articles retenus" in texte
+    assert "/ 6 articles retenus" not in texte
 
 
 def test_le_recap_n_ecrit_rien_en_base_et_s_archive_sous_sa_plage(
@@ -283,12 +281,12 @@ def test_une_journee_unique_se_dit_en_une_date(base: Engine, app_settings: Setti
     bilan, html = render_periode_html(un_jour, target_engine=base, app_settings=app_settings)
     texte = flat(html)
 
-    assert un_jour.nom_fichier == "recap_2026-12-03.html"
-    assert PERIODE.nom_fichier == "recap_2026-12-01_au_2026-12-07.html"
-    assert "Synthèse 1 j (le 3 déc. 2026) :" in texte
+    assert nom_fichier_periode(un_jour) == "recap_2026-12-03.html"
+    assert nom_fichier_periode(PERIODE) == "recap_2026-12-01_au_2026-12-07.html"
+    assert "le 3 déc. 2026" in texte
     assert "Couvre" not in texte
     assert "03/12/2026" not in texte
-    assert "Récap de période" in texte
+    assert "7 j" not in texte
     assert periode_summary(un_jour, bilan) == (
         "Le 3 déc. 2026 : 1 article(s) arrivé(s), 1 sujet(s) retenu(s)."
     )

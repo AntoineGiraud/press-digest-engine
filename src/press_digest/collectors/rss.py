@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from time import struct_time
 
 import feedparser
@@ -8,7 +8,6 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
 from press_digest.collectors.extractor import DEFAULT_HEADERS, extract_public_text
-from press_digest.config import EditionConfig
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import RawArticle, Source
 
@@ -21,8 +20,13 @@ class CollectionReport:
     skipped: int
     window_start: datetime
     window_end: datetime
-    hours: int
+    # Date la plus ancienne rencontrée dans les flux : dit jusqu'où remonter
+    entree_la_plus_ancienne: datetime | None = None
     failed_sources: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def fenetre_heures(self) -> int:
+        return round((self.window_end - self.window_start).total_seconds() / 3600)
 
 
 def parse_entry_date(entry: feedparser.FeedParserDict) -> datetime | None:
@@ -32,28 +36,19 @@ def parse_entry_date(entry: feedparser.FeedParserDict) -> datetime | None:
     return None
 
 
-def compute_window_hours(now: datetime | None = None, edition: EditionConfig | None = None) -> int:
-    """72h le lundi (couvre le week-end), 24h du mardi au dimanche ; seuils du profil si fournis."""
-    current = now or datetime.now(UTC)
-    if current.weekday() == 0:
-        return edition.fenetre_lundi_heures if edition else 72
-    return edition.fenetre_semaine_heures if edition else 24
-
-
 def collect_rss_sources(
     target_engine: Engine | None = None,
-    window_hours: int | None = None,
+    *,
+    window_start: datetime,
     extract_full_text: bool = True,
-    edition: EditionConfig | None = None,
 ) -> CollectionReport:
-    """Collecte les flux RSS actifs sur la fenêtre calculée depuis `now`."""
+    """Collecte les flux RSS actifs depuis `window_start` : le flux borne lui-même le haut."""
     eng = target_engine or default_engine
     window_end = datetime.now(UTC)
-    hours = window_hours if window_hours is not None else compute_window_hours(window_end, edition)
-    window_start = window_end - timedelta(hours=hours)
 
     added = 0
     skipped = 0
+    plus_ancienne: datetime | None = None
     failed: list[str] = []
 
     with Session(eng) as session:
@@ -78,11 +73,14 @@ def collect_rss_sources(
             for entry in feed.entries:
                 url = str(entry.get("link") or "").strip()
                 title = str(entry.get("title") or "").strip()
+                pub_date = parse_entry_date(entry)
+                # La profondeur se mesure sur tout ce que le flux publie, y compris le déjà-collecté
+                if pub_date is not None and (plus_ancienne is None or pub_date < plus_ancienne):
+                    plus_ancienne = pub_date
                 if not url or not title or url in existing_urls:
                     skipped += 1
                     continue
 
-                pub_date = parse_entry_date(entry)
                 if pub_date is None or pub_date < window_start:
                     skipped += 1
                     continue
@@ -114,6 +112,6 @@ def collect_rss_sources(
         skipped=skipped,
         window_start=window_start,
         window_end=window_end,
-        hours=hours,
+        entree_la_plus_ancienne=plus_ancienne,
         failed_sources=tuple(failed),
     )

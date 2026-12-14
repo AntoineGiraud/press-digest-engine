@@ -9,6 +9,8 @@ from sqlmodel import Session, select
 from press_digest.db.engine import ensure_missing_columns
 from press_digest.db.models import RevuePresse
 
+# `chemin_pdf` y figure encore : la colonne existait avant, et `ensure_missing_columns` ne retire
+# jamais rien — ce test est la seule preuve écrite de ce comportement.
 SCHEMA_HISTORIQUE = """
 CREATE TABLE revues_presse (
     id INTEGER PRIMARY KEY,
