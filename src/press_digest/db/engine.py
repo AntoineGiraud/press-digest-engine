@@ -41,12 +41,39 @@ def ensure_missing_columns(target_engine: Engine | None = None) -> list[str]:
     return added
 
 
+def drop_unwritten_columns(target_engine: Engine | None = None) -> list[str]:
+    """Retire les colonnes parties du modèle qui bloquent toute écriture en base.
+
+    `create_all()` ne retire rien : une colonne `NOT NULL` sans défaut survit à sa suppression du
+    modèle et fait échouer chaque INSERT (`sujets.est_sauvegarde`,
+    `revue_sujets.est_prioritaire_jour`). Les colonnes devenues nullable restent en base, leurs
+    données ne sont pas supprimées.
+    """
+    eng = target_engine or engine
+    inspector = sa.inspect(eng)
+    dropped: list[str] = []
+    with eng.begin() as conn:
+        for table in SQLModel.metadata.sorted_tables:
+            if not inspector.has_table(table.name):
+                continue
+            colonnes = {column["name"]: column for column in inspector.get_columns(table.name)}
+            orphelines = set(colonnes) - {column.name for column in table.columns}
+            for name in sorted(orphelines):
+                colonne = colonnes[name]
+                if colonne["nullable"] or colonne["default"] is not None:
+                    continue
+                conn.execute(text(f'ALTER TABLE "{table.name}" DROP COLUMN "{name}"'))
+                dropped.append(f"{table.name}.{name}")
+    return dropped
+
+
 def init_db(target_engine: Engine | None = None) -> None:
     # Import des modèles pour les enregistrer dans SQLModel.metadata
     from press_digest.db import models  # noqa: F401
 
     eng = target_engine or engine
     SQLModel.metadata.create_all(eng)
+    drop_unwritten_columns(eng)
     ensure_missing_columns(eng)
 
 

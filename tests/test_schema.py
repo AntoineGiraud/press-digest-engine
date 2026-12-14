@@ -1,16 +1,16 @@
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
-from sqlmodel import Session, select
+from sqlmodel import Session, SQLModel, select
 
-from press_digest.db.engine import ensure_missing_columns
-from press_digest.db.models import RevuePresse
+from press_digest.db.engine import drop_unwritten_columns, ensure_missing_columns
+from press_digest.db.models import RevuePresse, Sujet
 
-# `chemin_pdf` y figure encore : la colonne existait avant, et `ensure_missing_columns` ne retire
-# jamais rien — ce test est la seule preuve écrite de ce comportement.
+# `chemin_pdf` y figure encore : la colonne existait avant, nullable, et le schéma ne retire que
+# ce qui bloque les écritures.
 SCHEMA_HISTORIQUE = """
 CREATE TABLE revues_presse (
     id INTEGER PRIMARY KEY,
@@ -22,13 +22,33 @@ CREATE TABLE revues_presse (
 )
 """
 
+# Colonnes supprimées du modèle mais restées NOT NULL sans défaut : aucun INSERT ne passe plus.
+SCHEMA_HISTORIQUE_SUJETS = """
+CREATE TABLE sujets (
+    id INTEGER PRIMARY KEY,
+    thematique_id INTEGER NOT NULL,
+    titre_synthese VARCHAR NOT NULL,
+    resume VARCHAR NOT NULL,
+    chiffres_cles VARCHAR NOT NULL,
+    impact_cible VARCHAR NOT NULL,
+    priorite INTEGER NOT NULL,
+    justification_priorite VARCHAR NOT NULL,
+    type_rubrique VARCHAR NOT NULL,
+    est_sauvegarde BOOLEAN NOT NULL,
+    first_seen_at DATETIME NOT NULL,
+    last_updated_at DATETIME NOT NULL
+)
+"""
+
 
 @pytest.fixture
 def base_historique() -> Iterator[Engine]:
-    """BDD figée au schéma d'avant l'ajout de la période couverte."""
+    """BDD figée au schéma d'avant la période couverte et la retraite de `est_sauvegarde`."""
     eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
     with eng.begin() as conn:
         conn.execute(text(SCHEMA_HISTORIQUE))
+        conn.execute(text(SCHEMA_HISTORIQUE_SUJETS))
+    SQLModel.metadata.create_all(eng)
     yield eng
     eng.dispose()
 
@@ -50,3 +70,36 @@ def test_l_ajout_de_colonnes_est_idempotent(base_historique: Engine) -> None:
     ensure_missing_columns(base_historique)
 
     assert ensure_missing_columns(base_historique) == []
+
+
+def test_une_colonne_not_null_absente_du_modele_est_retiree(base_historique: Engine) -> None:
+    assert drop_unwritten_columns(base_historique) == ["sujets.est_sauvegarde"]
+
+    with Session(base_historique) as session:
+        session.add(
+            Sujet(
+                thematique_id=1,
+                titre_synthese="t",
+                resume="r",
+                priorite=2,
+                first_seen_at=datetime.now(UTC),
+                last_updated_at=datetime.now(UTC),
+            )
+        )
+        session.commit()
+        sujet = session.exec(select(Sujet)).first()
+        assert sujet is not None
+        assert sujet.priorite == 2
+
+
+def test_une_colonne_nullable_sans_usage_est_conservee(base_historique: Engine) -> None:
+    drop_unwritten_columns(base_historique)
+
+    colonnes = {c["name"] for c in inspect(base_historique).get_columns("revues_presse")}
+    assert "chemin_pdf" in colonnes
+
+
+def test_la_retraite_des_colonnes_est_idempotente(base_historique: Engine) -> None:
+    drop_unwritten_columns(base_historique)
+
+    assert drop_unwritten_columns(base_historique) == []
