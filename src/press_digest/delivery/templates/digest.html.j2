@@ -71,10 +71,23 @@
                     {{ coverage.nb_sources_collectees }} source(s) parcourue(s)
                 </div>
             </details>
+            {% if coverage.nb_non_analyses %}
+            <p style="margin: 8px 0 0; font-size: 13px; color: #b45309;">
+                ⚠ {{ coverage.nb_non_analyses }} article(s) de la période n'ont pas été analysés —
+                relancer avec {{ coverage.hint_rejeu }}.
+            </p>
+            {% endif %}
             {% elif coverage %}
             <p style="margin: 12px 0 0; font-size: 13px; opacity: 0.85;">
                 Période couverte non enregistrée pour cette édition : chiffres annoncés sur toute la base.
             </p>
+            {% if coverage.nb_non_analyses %}
+            <p style="margin: 8px 0 0; font-size: 13px; color: #b45309;">
+                ⚠ {{ coverage.nb_non_analyses }} article(s) de la période n'ont pas été analysés —
+                relancer avec {{ coverage.hint_rejeu }}.
+            </p>
+            {% endif %}
+
             {% endif %}
         </div>
 

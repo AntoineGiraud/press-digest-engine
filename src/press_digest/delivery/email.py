@@ -12,6 +12,8 @@ from sqlmodel import Session, col, select
 from press_digest.config import ProfileConfig, Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import (
+    STATUT_ERREUR,
+    STATUT_NON_CLASSE,
     OpportuniteCom,
     RawArticle,
     RevuePresse,
@@ -40,6 +42,16 @@ def _zone(profile_timezone: str) -> ZoneInfo:
         return ZoneInfo(profile_timezone)
     except (ZoneInfoNotFoundError, ValueError):
         return ZoneInfo("UTC")
+
+
+def _hint_rejeu(nb_en_erreur: int, nb_non_classes: int) -> str:
+    """La commande exacte qui ressort les articles manquant à l'édition."""
+    commandes = []
+    if nb_en_erreur:
+        commandes.append("`press-digest analyze --rejouer-erreurs`")
+    if nb_non_classes:
+        commandes.append("`press-digest analyze --rejouer-non-classes`")
+    return " puis ".join(commandes)
 
 
 def _local(value: datetime | None, tz: ZoneInfo) -> datetime | None:
@@ -167,6 +179,8 @@ def render_revue_html(
         if revue.coverage_from is not None and revue.coverage_to is not None:
             span = as_utc(revue.coverage_to) - as_utc(revue.coverage_from)
             hours = round(span.total_seconds() / 3600)
+        nb_en_erreur = sum(1 for a in scoped_articles if a.statut_traitement == STATUT_ERREUR)
+        nb_non_classes = sum(1 for a in scoped_articles if a.statut_traitement == STATUT_NON_CLASSE)
         coverage = {
             "start": _local(revue.coverage_from, tz),
             "end": _local(revue.coverage_to, tz),
@@ -179,6 +193,11 @@ def render_revue_html(
                 1 for s in all_sources if s.est_actif and s.methode_collecte == "rss"
             ),
             "nb_articles": len(scoped_articles),
+            # Un lot perdu ou un article oublié par le modèle doit se voir dans l'édition
+            "nb_en_erreur": nb_en_erreur,
+            "nb_non_classes": nb_non_classes,
+            "nb_non_analyses": nb_en_erreur + nb_non_classes,
+            "hint_rejeu": _hint_rejeu(nb_en_erreur, nb_non_classes),
         }
 
         env = Environment(

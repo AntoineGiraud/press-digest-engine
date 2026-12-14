@@ -6,7 +6,16 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
 from press_digest.config import Settings
-from press_digest.db.models import RawArticle, RevuePresse, RevueSujet, Source, Sujet, Thematique
+from press_digest.db.models import (
+    STATUT_ERREUR,
+    STATUT_NON_CLASSE,
+    RawArticle,
+    RevuePresse,
+    RevueSujet,
+    Source,
+    Sujet,
+    Thematique,
+)
 from press_digest.db.seed import seed_from_profile
 from press_digest.delivery.email import (
     archive_revue_html,
@@ -162,3 +171,53 @@ def test_archive_ecrit_dans_le_profil_actif(
 
     assert path == tmp_path / "data" / "revues-presse" / "2026-12-12_quotidienne.html"
     assert path.read_text(encoding="utf-8") == "<html></html>"
+
+
+def _statuts_darticles(session: Session, **par_url: str) -> None:
+    for url, statut in par_url.items():
+        article = session.exec(select(RawArticle).where(RawArticle.url == url)).first()
+        assert article is not None
+        article.statut_traitement = statut
+        session.add(article)
+    session.commit()
+
+
+def test_le_rapport_signale_les_articles_non_analyses(
+    in_memory_engine: Engine, app_settings: Settings
+) -> None:
+    """Un lot perdu ne doit pas rester invisible derriere un « Couvre du … au … » rassurant."""
+    seed_from_profile(target_engine=in_memory_engine, app_settings=app_settings)
+    with Session(in_memory_engine) as session:
+        revue_id = _make_revue(session, window=(WINDOW_START, WINDOW_END), in_window=3)
+        _statuts_darticles(
+            session,
+            **{
+                "https://example.org/dedans-0": STATUT_ERREUR,
+                "https://example.org/dedans-1": STATUT_NON_CLASSE,
+            },
+        )
+
+    _, html = render_revue_html(
+        revue_id=revue_id, target_engine=in_memory_engine, app_settings=app_settings
+    )
+    text = flat(html)
+
+    assert "2 article(s) de la période n'ont pas été analysés" in text
+    assert "press-digest analyze --rejouer-erreurs" in text
+    assert "press-digest analyze --rejouer-non-classes" in text
+    # L'avertissement reste hors du bloc repliable : Gmail et Outlook replient <details>
+    assert html.index("</details>") < html.index("n'ont pas été analysés")
+
+
+def test_aucune_alerte_quand_tout_a_ete_analyse(
+    in_memory_engine: Engine, app_settings: Settings
+) -> None:
+    seed_from_profile(target_engine=in_memory_engine, app_settings=app_settings)
+    with Session(in_memory_engine) as session:
+        revue_id = _make_revue(session, window=(WINDOW_START, WINDOW_END), in_window=1)
+
+    _, html = render_revue_html(
+        revue_id=revue_id, target_engine=in_memory_engine, app_settings=app_settings
+    )
+
+    assert "n'ont pas été analysés" not in flat(html)

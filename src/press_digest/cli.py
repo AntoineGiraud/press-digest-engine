@@ -3,7 +3,16 @@ from typing import Annotated
 
 import typer
 
-from press_digest.ai.pipeline import get_analysis_stats, run_analysis
+from press_digest.ai.pipeline import (
+    STATUT_BRUT,
+    STATUT_ERREUR,
+    STATUT_FILTRE,
+    STATUT_IGNORE,
+    STATUT_NON_CLASSE,
+    AnalysisReport,
+    get_analysis_stats,
+    run_analysis,
+)
 from press_digest.collectors.feed_probe import probe_feed
 from press_digest.collectors.rss import collect_rss_sources
 from press_digest.config import SourceConfig, settings
@@ -160,23 +169,82 @@ def analyze(
         typer.Option(help="Plafond optionnel d'articles à traiter (illimité par défaut)."),
     ] = None,
     batch_size: Annotated[int, typer.Option(help="Taille des lots envoyés au LLM.")] = 15,
+    rejouer_erreurs: Annotated[
+        bool,
+        typer.Option("--rejouer-erreurs", help="Renvoie au LLM les lots restés en échec."),
+    ] = False,
+    rejouer_non_classes: Annotated[
+        bool,
+        typer.Option(
+            "--rejouer-non-classes", help="Renvoie au LLM les articles qu'il n'a pas classés."
+        ),
+    ] = False,
 ) -> None:
-    """Analyse tous les articles bruts via LLM et alimente la revue du jour."""
+    """Analyse les articles en attente via LLM et alimente la revue du jour."""
+    statuts_cibles: tuple[str, ...] = ()
+    if rejouer_erreurs:
+        statuts_cibles += (STATUT_ERREUR,)
+    if rejouer_non_classes:
+        statuts_cibles += (STATUT_NON_CLASSE,)
+
     stats = get_analysis_stats()
     typer.echo(
-        f"État de la base : {stats['brut']} à traiter (brut) | "
-        f"{stats['filtre']} déjà retenus | {stats['ignore']} ignorés."
+        f"État de la base : {stats[STATUT_BRUT]} à traiter (brut) | "
+        f"{stats[STATUT_FILTRE]} déjà retenus | {stats[STATUT_IGNORE]} ignorés | "
+        f"{stats[STATUT_ERREUR]} en échec | {stats[STATUT_NON_CLASSE]} non classés."
     )
 
-    if stats["brut"] == 0:
-        typer.echo("Aucun nouvel article brut à analyser.")
+    if stats[STATUT_BRUT] == 0 and not statuts_cibles:
+        typer.echo(
+            "Aucun article brut à analyser — un lot en échec se rejoue avec --rejouer-erreurs."
+        )
         raise typer.Exit(code=0)
 
-    revue_id = run_analysis(max_articles=max_articles, batch_size=batch_size)
-    if revue_id is None:
-        typer.echo("Analyse sans effet : aucun article brut restant.")
+    bilan = run_analysis(
+        max_articles=max_articles,
+        batch_size=batch_size,
+        retry_statuts=statuts_cibles,
+    )
+    if bilan.revue_id is None:
+        typer.echo("Analyse sans effet : aucun article dans les statuts demandés.")
         return
-    typer.echo(f"Analyse terminée — Revue #{revue_id} à jour, {coverage_summary(revue_id)}.")
+    typer.echo(
+        f"Analyse terminée — Revue #{bilan.revue_id} à jour, {coverage_summary(bilan.revue_id)}."
+    )
+    _afficher_bilan(bilan)
+
+
+def _afficher_bilan(bilan: AnalysisReport) -> None:
+    """Dit ce que la passe a réellement analysé, et comment récupérer ce qui a manqué."""
+    typer.echo(
+        f"       {bilan.lots_ok}/{bilan.lots_total} lot(s) analysé(s), "
+        f"{bilan.articles_analyses} article(s) passés par l'IA"
+        + (
+            f", {bilan.decoupages} lot(s) découpé(s) après réponse invalide"
+            if bilan.decoupages
+            else ""
+        )
+        + "."
+    )
+    if bilan.lots_en_echec:
+        typer.secho(
+            f"       ERREUR — {len(bilan.ids_en_erreur)} article(s) non analysés "
+            f"(lots en échec : {_ids(bilan.ids_en_erreur)}) — "
+            "relancer avec `press-digest analyze --rejouer-erreurs`",
+            fg=typer.colors.RED,
+        )
+    if bilan.ids_non_classes:
+        typer.secho(
+            f"       ATTENTION — {len(bilan.ids_non_classes)} article(s) ignorés par le modèle "
+            f"sans être classés ({_ids(bilan.ids_non_classes)}) — "
+            "relancer avec `press-digest analyze --rejouer-non-classes`",
+            fg=typer.colors.YELLOW,
+        )
+
+
+def _ids(ids: tuple[int, ...], limite: int = 8) -> str:
+    vus = ", ".join(str(i) for i in ids[:limite])
+    return vus + (f" … (+{len(ids) - limite})" if len(ids) > limite else "")
 
 
 @app.command()
@@ -206,6 +274,10 @@ def render(
 @app.command("run-daily")
 def run_daily(
     send: bool = typer.Option(False, help="Envoyer l'email via Resend après génération."),
+    rejouer_erreurs: Annotated[
+        bool,
+        typer.Option("--rejouer-erreurs", help="Renvoie au LLM les lots restés en échec."),
+    ] = False,
 ) -> None:
     """Exécute le pipeline complet : collecte -> analyse IA -> rendu HTML archivé (-> envoi)."""
     report = collect_rss_sources(edition=settings.load_profile_config().edition)
@@ -213,16 +285,23 @@ def run_daily(
     if report.failed_sources:
         typer.echo(f"       {len(report.failed_sources)} flux en erreur.")
 
-    revue_id = run_analysis(window_start=report.window_start, window_end=report.window_end)
-    if revue_id is None:
+    bilan = run_analysis(
+        window_start=report.window_start,
+        window_end=report.window_end,
+        retry_statuts=(STATUT_ERREUR,) if rejouer_erreurs else (),
+    )
+    if bilan.revue_id is None:
         typer.echo("2/3 Analyse : aucun article brut à traiter.")
         return
-    typer.echo(f"2/3 Analyse : Revue #{revue_id} générée — {coverage_summary(revue_id)}.")
+    typer.echo(
+        f"2/3 Analyse : Revue #{bilan.revue_id} générée — {coverage_summary(bilan.revue_id)}."
+    )
+    _afficher_bilan(bilan)
 
-    _, html = render_revue_html(revue_id=revue_id)
-    path = archive_revue_html(revue_id, html)
+    _, html = render_revue_html(revue_id=bilan.revue_id)
+    path = archive_revue_html(bilan.revue_id, html)
     if send:
-        sent = send_revue_email(revue_id=revue_id)
+        sent = send_revue_email(revue_id=bilan.revue_id)
         typer.echo(
             f"3/3 Rendu archivé dans {path} — envoi email : "
             f"{'OK' if sent else 'ignoré (config manquante)'}"

@@ -61,17 +61,19 @@ def test_la_fenetre_de_collecte_est_enregistree_sur_la_revue(
 ) -> None:
     monkeypatch.setattr(
         "press_digest.ai.pipeline._call_llm",
-        lambda cfg, system, user: _digest(1),
+        lambda *args, **kwargs: _digest(1),
     )
 
     fenetre = _passe(24, 5)
-    revue_id = run_analysis(
+    bilan = run_analysis(
         target_engine=in_memory_engine,
         app_settings=app_settings,
         window_start=fenetre[0],
         window_end=fenetre[1],
     )
+    revue_id = bilan.revue_id
     assert revue_id is not None
+    assert bilan.lots_ok == 1 and bilan.non_analyses == 0
 
     with Session(in_memory_engine) as session:
         revue = session.get(RevuePresse, revue_id)
@@ -85,7 +87,7 @@ def test_une_seconde_passe_elargit_la_periode_sans_la_reecrire(
 ) -> None:
     monkeypatch.setattr(
         "press_digest.ai.pipeline._call_llm",
-        lambda cfg, system, user: _digest(2),
+        lambda *args, **kwargs: _digest(2),
     )
     premiere = _passe(24, 5)
     run_analysis(
@@ -118,11 +120,12 @@ def test_a_defaut_la_fenetre_vient_des_seuils_du_profil(
 ) -> None:
     monkeypatch.setattr(
         "press_digest.ai.pipeline._call_llm",
-        lambda cfg, system, user: _digest(1),
+        lambda *args, **kwargs: _digest(1),
     )
     avant = datetime.now(UTC)
 
-    revue_id = run_analysis(target_engine=in_memory_engine, app_settings=app_settings)
+    bilan = run_analysis(target_engine=in_memory_engine, app_settings=app_settings)
+    revue_id = bilan.revue_id
     assert revue_id is not None
 
     with Session(in_memory_engine) as session:

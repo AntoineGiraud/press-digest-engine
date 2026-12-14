@@ -12,6 +12,16 @@ def as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
+# Fin de course d'un article : `erreur_analyse` et `non_classe` sont explicites pour qu'aucun
+# article ne reparte indéfiniment dans les lots d'analyse.
+STATUT_BRUT = "brut"
+STATUT_FILTRE = "filtre"
+STATUT_IGNORE = "ignore"
+STATUT_ERREUR = "erreur_analyse"
+STATUT_NON_CLASSE = "non_classe"
+STATUTS_NON_ANALYSES = (STATUT_ERREUR, STATUT_NON_CLASSE)
+
+
 class Source(SQLModel, table=True):
     __tablename__ = "sources"
 

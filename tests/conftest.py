@@ -17,6 +17,7 @@ def app_settings() -> Settings:
         _env_file=None,
         profile_dir=PROFILE_DIR,
         database_url="sqlite://",
+        llm_api_key="cle-de-test",
     )
 
 

@@ -1,18 +1,37 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from time import sleep
 
 from jinja2 import Template
-from openai import OpenAI
+from openai import (
+    APIConnectionError,
+    APITimeoutError,
+    AuthenticationError,
+    InternalServerError,
+    LengthFinishReasonError,
+    NotFoundError,
+    OpenAI,
+    PermissionDeniedError,
+    RateLimitError,
+)
+from pydantic import ValidationError
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
+from sqlalchemy import func
 from sqlalchemy.engine import Engine
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from press_digest.ai.schemas import DigestOutput, SujetOutput
 from press_digest.collectors.rss import compute_window_hours
 from press_digest.config import Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import (
+    STATUT_BRUT,
+    STATUT_ERREUR,
+    STATUT_FILTRE,
+    STATUT_IGNORE,
+    STATUT_NON_CLASSE,
     OpportuniteCom,
     RawArticle,
     RevuePresse,
@@ -25,18 +44,42 @@ from press_digest.db.models import (
 PROMPT_PATH = Path(__file__).parent / "prompts" / "digest_system.j2"
 
 
+class ErreurAnalyseFatale(RuntimeError):
+    """Inutile de poursuivre : l'endpoint LLM est inaccessible ou mal configuré."""
+
+
+class ReponseInexploitable(ValueError):
+    """Le modèle a répondu sans contrat structuré : retentable, mais pas exploitable tel quel."""
+
+
+# Réessayable : l'appel suivant peut passer (réseau, quota, réponse tronquée, JSON malformé).
+ERREURS_REPRISE: tuple[type[Exception], ...] = (
+    APIConnectionError,
+    APITimeoutError,
+    RateLimitError,
+    InternalServerError,
+    LengthFinishReasonError,
+    ValidationError,
+    ReponseInexploitable,
+)
+# Fatal : la clé ou le modèle est mauvais, insister ne fait que brûler des appels.
+ERREURS_FATALES: tuple[type[Exception], ...] = (
+    AuthenticationError,
+    PermissionDeniedError,
+    NotFoundError,
+)
+
+
 def get_analysis_stats(target_engine: Engine | None = None) -> dict[str, int | bool]:
-    """Retourne un état des lieux avant analyse (articles bruts, traités, revue du jour)."""
+    """État des lieux avant analyse : un compteur par statut de traitement."""
     eng = target_engine or default_engine
     with Session(eng) as session:
-        brut = len(
-            session.exec(select(RawArticle).where(RawArticle.statut_traitement == "brut")).all()
-        )
-        filtre = len(
-            session.exec(select(RawArticle).where(RawArticle.statut_traitement == "filtre")).all()
-        )
-        ignore = len(
-            session.exec(select(RawArticle).where(RawArticle.statut_traitement == "ignore")).all()
+        compteurs = dict(
+            session.exec(
+                select(RawArticle.statut_traitement, func.count()).group_by(
+                    col(RawArticle.statut_traitement)
+                )
+            ).all()
         )
         revue_today = (
             session.exec(
@@ -45,9 +88,11 @@ def get_analysis_stats(target_engine: Engine | None = None) -> dict[str, int | b
             is not None
         )
     return {
-        "brut": brut,
-        "filtre": filtre,
-        "ignore": ignore,
+        STATUT_BRUT: compteurs.get(STATUT_BRUT, 0),
+        STATUT_FILTRE: compteurs.get(STATUT_FILTRE, 0),
+        STATUT_IGNORE: compteurs.get(STATUT_IGNORE, 0),
+        STATUT_ERREUR: compteurs.get(STATUT_ERREUR, 0),
+        STATUT_NON_CLASSE: compteurs.get(STATUT_NON_CLASSE, 0),
         "revue_today": revue_today,
     }
 
@@ -85,13 +130,12 @@ def _build_user_prompt(
     )
 
 
-def _call_llm(cfg: Settings, system_prompt: str, user_prompt: str) -> DigestOutput | None:
-    client = OpenAI(
-        api_key=cfg.llm_api_key,
-        base_url=cfg.llm_base_url,
-        timeout=180.0,
-    )
-    completion = client.beta.chat.completions.parse(
+def _call_llm(
+    cfg: Settings, system_prompt: str, user_prompt: str, client: OpenAI | None = None
+) -> DigestOutput:
+    """Un appel, sans politique de reprise : elle vit dans `_call_llm_resilient`."""
+    chat = client or OpenAI(api_key=cfg.llm_api_key, base_url=cfg.llm_base_url, timeout=180.0)
+    completion = chat.beta.chat.completions.parse(
         model=cfg.llm_model,
         messages=[
             {"role": "system", "content": system_prompt},
@@ -99,7 +143,36 @@ def _call_llm(cfg: Settings, system_prompt: str, user_prompt: str) -> DigestOutp
         ],
         response_format=DigestOutput,
     )
-    return completion.choices[0].message.parsed
+    digest = completion.choices[0].message.parsed
+    if digest is None:
+        raise ReponseInexploitable("réponse du modèle sans contenu structuré")
+    return digest
+
+
+def _call_llm_resilient(
+    cfg: Settings,
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    client: OpenAI | None = None,
+    tentatives: int = 3,
+    sleeper: Callable[[float], None] = sleep,
+) -> DigestOutput:
+    """Retente les erreurs passagères (2 s puis 4 s), sans jamais masquer une erreur de config."""
+    dernière: Exception | None = None
+    for tentative in range(1, tentatives + 1):
+        try:
+            return _call_llm(cfg, system_prompt, user_prompt, client=client)
+        except ERREURS_FATALES as exc:
+            raise ErreurAnalyseFatale(
+                f"LLM indisponible ({type(exc).__name__}) — vérifiez LLM_API_KEY / LLM_MODEL"
+            ) from exc
+        except ERREURS_REPRISE as exc:
+            dernière = exc
+            if tentative < tentatives:
+                sleeper(float(2**tentative))
+    assert dernière is not None
+    raise dernière
 
 
 def _upsert_sujet(session: Session, s_out: SujetOutput, theme_id: int) -> Sujet:
@@ -135,6 +208,13 @@ def _persist_batch(
 ) -> None:
     articles_by_id = {a.id: a for a in batch_articles if a.id is not None}
 
+    # Un article cité par le modèle est traité, même si sa thématique n'existe pas dans le profil :
+    # sinon il repartirait au lot suivant alors que l'analyse a bien été faite.
+    for s_out in digest.sujets:
+        for raw_id in s_out.raw_article_ids:
+            if raw_id in articles_by_id:
+                articles_by_id[raw_id].statut_traitement = STATUT_FILTRE
+
     for s_out in digest.sujets:
         theme_id = themes_by_code.get(s_out.thematique_code)
         if theme_id is None:
@@ -157,7 +237,6 @@ def _persist_batch(
         for raw_id in s_out.raw_article_ids:
             if raw_id in articles_by_id:
                 articles_by_id[raw_id].sujet_id = sujet.id
-                articles_by_id[raw_id].statut_traitement = "filtre"
 
         for opp in s_out.opportunites:
             session.add(
@@ -172,9 +251,145 @@ def _persist_batch(
 
     for ignored_id in digest.articles_ignores_ids:
         if ignored_id in articles_by_id:
-            articles_by_id[ignored_id].statut_traitement = "ignore"
+            articles_by_id[ignored_id].statut_traitement = STATUT_IGNORE
 
     session.commit()
+
+
+# Erreurs liées au contenu de la réponse : un lot plus petit peut passer là où le lot entier
+# échouait (réponse tronquée, JSON malformé à cause d'un seul article).
+ERREURS_DECUPABLES: tuple[type[Exception], ...] = (
+    LengthFinishReasonError,
+    ValidationError,
+    ReponseInexploitable,
+)
+
+
+@dataclass(frozen=True)
+class AnalysisReport:
+    """Ce que la passe a vraiment fait, y compris ce qu'elle n'a pas pu analyser."""
+
+    revue_id: int | None
+    articles_analyses: int = 0
+    lots_total: int = 0
+    lots_ok: int = 0
+    lots_en_echec: int = 0
+    decoupages: int = 0
+    ids_en_erreur: tuple[int, ...] = ()
+    ids_non_classes: tuple[int, ...] = ()
+
+    @property
+    def non_analyses(self) -> int:
+        return len(self.ids_en_erreur) + len(self.ids_non_classes)
+
+
+@dataclass
+class _Stats:
+    """Compteurs de passe, agrégés dans l'`AnalysisReport` renvoyé."""
+
+    tentatives: int = 0
+    lots_ok: int = 0
+    lots_en_echec: int = 0
+    decoupages: int = 0
+    articles_analyses: int = 0
+    ids_en_erreur: list[int] = field(default_factory=list)
+    ids_non_classes: list[int] = field(default_factory=list)
+
+
+def _marquer(
+    session: Session,
+    articles: Sequence[RawArticle],
+    statut: str,
+    cumul: list[int],
+) -> None:
+    """Donne un statut terminal à des articles et retient leurs ids pour le bilan."""
+    for article in articles:
+        article.statut_traitement = statut
+        session.add(article)
+        if article.id is not None:
+            cumul.append(article.id)
+
+
+def _consommer_lot(
+    session: Session,
+    revue_id: int,
+    digest: DigestOutput,
+    lot: Sequence[RawArticle],
+    themes_by_code: dict[str, int],
+    linked_sujet_ids: set[int],
+    stats: _Stats,
+) -> None:
+    """Écrit un lot analysé et nomme ce que le modèle a oublié de classer."""
+    _persist_batch(session, revue_id, digest, lot, themes_by_code, linked_sujet_ids)
+    oubliés = [a for a in lot if a.statut_traitement == STATUT_BRUT]
+    if oubliés:
+        _marquer(session, oubliés, STATUT_NON_CLASSE, stats.ids_non_classes)
+        session.commit()
+
+
+def _traiter_lot(
+    session: Session,
+    cfg: Settings,
+    revue_id: int,
+    system_prompt: str,
+    lot: list[RawArticle],
+    themes_by_code: dict[str, int],
+    linked_sujet_ids: set[int],
+    stats: _Stats,
+    cutoff: datetime,
+    *,
+    client: OpenAI | None = None,
+    sleeper: Callable[[float], None] = sleep,
+    tentatives: int = 3,
+) -> None:
+    """Analyse un lot ; si le modèle n'en veut pas en entier, le découpe jusqu'à isoler le fautif.
+
+    Une erreur de configuration remonte tout de suite (`ErreurAnalyseFatale`) : continuer ne
+    ferait que multiplier les appels vers un endpoint déjà mort.
+    """
+    stats.tentatives += 1
+    recent_sujets = session.exec(select(Sujet).where(Sujet.last_updated_at >= cutoff)).all()
+    user_prompt = _build_user_prompt(lot, recent_sujets)
+
+    try:
+        digest = _call_llm_resilient(
+            cfg,
+            system_prompt,
+            user_prompt,
+            client=client,
+            tentatives=tentatives,
+            sleeper=sleeper,
+        )
+    except ErreurAnalyseFatale:
+        raise
+    except ERREURS_REPRISE as exc:
+        if len(lot) > 1 and isinstance(exc, ERREURS_DECUPABLES):
+            stats.decoupages += 1
+            milieu = len(lot) // 2
+            for sous_lot in (lot[:milieu], lot[milieu:]):
+                _traiter_lot(
+                    session,
+                    cfg,
+                    revue_id,
+                    system_prompt,
+                    sous_lot,
+                    themes_by_code,
+                    linked_sujet_ids,
+                    stats,
+                    cutoff,
+                    client=client,
+                    sleeper=sleeper,
+                    tentatives=tentatives,
+                )
+            return
+        stats.lots_en_echec += 1
+        _marquer(session, lot, STATUT_ERREUR, stats.ids_en_erreur)
+        session.commit()
+        return
+
+    stats.lots_ok += 1
+    stats.articles_analyses += len(lot)
+    _consommer_lot(session, revue_id, digest, lot, themes_by_code, linked_sujet_ids, stats)
 
 
 def run_analysis(
@@ -184,11 +399,15 @@ def run_analysis(
     batch_size: int = 15,
     window_start: datetime | None = None,
     window_end: datetime | None = None,
-) -> int | None:
-    """Analyse tous les articles bruts par lots. Complète la revue du jour si elle existe.
+    retry_statuts: tuple[str, ...] = (),
+    tentatives: int = 3,
+    sleeper: Callable[[float], None] = sleep,
+) -> AnalysisReport:
+    """Analyse les articles en attente par lots et complète la revue du jour.
 
     `window_start` / `window_end` : la fenêtre réellement appliquée par la collecte ; à défaut on
-    rejoue la règle du profil (24h, 72h le lundi) depuis `now`.
+    rejoue la règle du profil (24h, 72h le lundi) depuis `now`. `retry_statuts` élargit la
+    sélection aux statuts d'échec pour rejouer explicitement une passe précédente.
     """
     eng = target_engine or default_engine
     cfg = app_settings or settings
@@ -200,13 +419,24 @@ def run_analysis(
     end = window_end if window_end and window_end >= now else now
     start = window_start or end - timedelta(hours=compute_window_hours(end, profile_cfg.edition))
 
+    if not cfg.llm_api_key:
+        raise ErreurAnalyseFatale("LLM_API_KEY manquant — aucune analyse possible.")
+
+    statuts_cibles = (STATUT_BRUT, *retry_statuts)
+
     with Session(eng) as session:
-        query = select(RawArticle).where(RawArticle.statut_traitement == "brut")
+        query = select(RawArticle).where(col(RawArticle.statut_traitement).in_(statuts_cibles))
         if max_articles is not None:
             query = query.limit(max_articles)
         raw_articles = session.exec(query).all()
         if not raw_articles:
-            return None
+            return AnalysisReport(revue_id=None)
+
+        # Un article rejoué repart de `brut` : c'est l'état qui permet de repérer les oublis
+        for article in raw_articles:
+            if article.statut_traitement != STATUT_BRUT:
+                article.statut_traitement = STATUT_BRUT
+                session.add(article)
 
         cutoff = datetime.now(UTC) - timedelta(days=profile_cfg.edition.memoire_dedup_jours)
         themes_by_code = {
@@ -218,6 +448,7 @@ def run_analysis(
         revue = session.exec(
             select(RevuePresse).where(RevuePresse.date_edition == date.today())
         ).first()
+        revue_creee = revue is None
         if revue is None:
             type_edition = "lundi_weekend" if date.today().weekday() == 0 else "quotidienne"
             revue = RevuePresse(date_edition=date.today(), type_edition=type_edition)
@@ -231,7 +462,7 @@ def run_analysis(
         )
         revue.coverage_to = max(end, as_utc(revue.coverage_to)) if revue.coverage_to else end
         session.add(revue)
-        session.commit()
+        session.flush()
 
         # Pré-charger les sujets déjà liés à cette revue pour éviter tout doublon UNIQUE
         existing_links = session.exec(
@@ -239,9 +470,12 @@ def run_analysis(
         ).all()
         linked_sujet_ids: set[int] = set(existing_links)
 
-        batches = [
-            raw_articles[i : i + batch_size] for i in range(0, len(raw_articles), batch_size)
+        lots = [
+            list(raw_articles[i : i + batch_size]) for i in range(0, len(raw_articles), batch_size)
         ]
+        stats = _Stats()
+        client = OpenAI(api_key=cfg.llm_api_key, base_url=cfg.llm_base_url, timeout=180.0)
+        arrêt: str | None = None
 
         with Progress(
             SpinnerColumn(),
@@ -252,20 +486,51 @@ def run_analysis(
         ) as progress:
             task = progress.add_task("Analyse IA en cours...", total=len(raw_articles))
 
-            for idx, batch in enumerate(batches, start=1):
-                progress.update(
-                    task,
-                    description=f"Lot {idx}/{len(batches)} ({len(batch)} articles)...",
-                )
-                recent_sujets = session.exec(
-                    select(Sujet).where(Sujet.last_updated_at >= cutoff)
-                ).all()
-                user_prompt = _build_user_prompt(batch, recent_sujets)
-                digest = _call_llm(cfg, system_prompt, user_prompt)
-                if digest is not None:
-                    _persist_batch(
-                        session, revue.id, digest, batch, themes_by_code, linked_sujet_ids
+            for idx, lot in enumerate(lots, start=1):
+                progress.update(task, description=f"Lot {idx}/{len(lots)} ({len(lot)} articles)...")
+                try:
+                    _traiter_lot(
+                        session,
+                        cfg,
+                        revue.id,
+                        system_prompt,
+                        lot,
+                        themes_by_code,
+                        linked_sujet_ids,
+                        stats,
+                        cutoff,
+                        client=client,
+                        sleeper=sleeper,
+                        tentatives=tentatives,
                     )
-                progress.advance(task, len(batch))
+                except ErreurAnalyseFatale as exc:
+                    arrêt = str(exc)
+                progress.advance(task, len(lot))
+                if arrêt:
+                    break
 
-        return revue.id
+        if stats.lots_ok == 0 and revue_creee:
+            # Rien n'a été analysé : pas d'édition fantôme affichant une période couverte vide
+            session.delete(revue)
+            session.commit()
+            revue = None
+
+        if arrêt:
+            raise ErreurAnalyseFatale(
+                f"{arrêt} — passe interrompue, {len(raw_articles) - stats.articles_analyses} "
+                "article(s) laissés en attente (brut)."
+            )
+
+        if revue is None:
+            return AnalysisReport(revue_id=None)
+
+        return AnalysisReport(
+            revue_id=revue.id,
+            articles_analyses=stats.articles_analyses,
+            lots_total=stats.tentatives,
+            lots_ok=stats.lots_ok,
+            lots_en_echec=stats.lots_en_echec,
+            decoupages=stats.decoupages,
+            ids_en_erreur=tuple(stats.ids_en_erreur),
+            ids_non_classes=tuple(stats.ids_non_classes),
+        )
