@@ -1,9 +1,11 @@
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
-from press_digest.config import Settings, settings
+from press_digest.config import Settings, SourceConfig, ThemeConfig, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.engine import init_db
 from press_digest.db.models import (
@@ -17,42 +19,127 @@ from press_digest.db.models import (
 )
 
 
+@dataclass(frozen=True)
+class SeedSync:
+    """Bilan d'une synchronisation profil -> base, y compris ce qui n'a pas pu être appliqué."""
+
+    themes_ajoutes: int = 0
+    themes_mis_a_jour: int = 0
+    sources_ajoutees: int = 0
+    sources_mises_a_jour: int = 0
+    sources_orphelines: tuple[str, ...] = ()
+    conflits_url: tuple[str, ...] = ()
+
+
+def _sync_themes(session: Session, configs: Sequence[ThemeConfig]) -> tuple[int, int]:
+    """Ajoute les codes inconnus et rattrape les libellés modifiés dans le YAML."""
+    ajoutés = mis_a_jour = 0
+    for cfg in configs:
+        existante = session.exec(select(Thematique).where(Thematique.code == cfg.code)).first()
+        if existante is None:
+            session.add(Thematique(code=cfg.code, libelle=cfg.libelle, perimetre=cfg.perimetre))
+            ajoutés += 1
+            continue
+        if existante.libelle != cfg.libelle or existante.perimetre != cfg.perimetre:
+            existante.libelle = cfg.libelle
+            existante.perimetre = cfg.perimetre
+            session.add(existante)
+            mis_a_jour += 1
+    return ajoutés, mis_a_jour
+
+
+def _sync_sources(session: Session, configs: Sequence[SourceConfig]) -> SeedSync:
+    """Synchronise les sources sans casser l'historique : une source reconnue est mise à jour.
+
+    L'appariement par `url_flux` seul doublonnait la source dès qu'une URL de flux changeait de
+    méthode ou de chemin, et laissait l'ancienne ligne avec ses articles rattachés.
+    """
+    en_base = session.exec(select(Source)).all()
+    par_url = {s.url_flux: s for s in en_base}
+    noms = [s.nom for s in en_base]
+    # Un nom déclaré deux fois dans la base ne peut pas servir de clé d'appariement
+    par_nom = {s.nom: s for s in en_base if noms.count(s.nom) == 1}
+
+    ajoutées = mises_a_jour = 0
+    conflits: list[str] = []
+    vues_url: set[str] = set()
+    vues_nom: set[str] = set()
+
+    for cfg in configs:
+        vues_url.add(cfg.url_flux)
+        vues_nom.add(cfg.nom)
+        occupant = par_url.get(cfg.url_flux)
+        cible = (
+            occupant if occupant is not None and occupant.nom == cfg.nom else par_nom.get(cfg.nom)
+        )
+
+        if cible is None:
+            if occupant is not None:
+                conflits.append(f"{cfg.nom} (url_flux déjà porté par {occupant.nom})")
+                continue
+            session.add(
+                Source(
+                    nom=cfg.nom,
+                    categorie=cfg.categorie,
+                    methode_collecte=cfg.methode_collecte,
+                    url_flux=cfg.url_flux,
+                    est_actif=cfg.est_actif,
+                )
+            )
+            session.flush()
+            ajoutées += 1
+            continue
+
+        url_prise = occupant is not None and occupant.id != cible.id
+        if url_prise:
+            conflits.append(f"{cfg.nom} (url_flux déjà porté par {occupant.nom})")
+        changements = (
+            ("url_flux", cfg.url_flux if not url_prise else cible.url_flux),
+            ("nom", cfg.nom),
+            ("categorie", cfg.categorie),
+            ("methode_collecte", cfg.methode_collecte),
+            ("est_actif", cfg.est_actif),
+        )
+        if any(getattr(cible, champ) != valeur for champ, valeur in changements):
+            for champ, valeur in changements:
+                setattr(cible, champ, valeur)
+            session.add(cible)
+            session.flush()
+            mises_a_jour += 1
+
+    orphelines = tuple(
+        sorted(s.nom for s in en_base if s.url_flux not in vues_url and s.nom not in vues_nom)
+    )
+    return SeedSync(
+        sources_ajoutees=ajoutées,
+        sources_mises_a_jour=mises_a_jour,
+        sources_orphelines=orphelines,
+        conflits_url=tuple(conflits),
+    )
+
+
 def seed_from_profile(
     target_engine: Engine | None = None,
     app_settings: Settings | None = None,
-) -> tuple[int, int]:
+) -> SeedSync:
     eng = target_engine or default_engine
     cfg = app_settings or settings
 
     init_db(eng)
 
-    themes_added = 0
-    sources_added = 0
-
     with Session(eng) as session:
-        existing_theme_codes = set(session.exec(select(Thematique.code)).all())
-        for t in cfg.load_themes():
-            if t.code not in existing_theme_codes:
-                session.add(Thematique(code=t.code, libelle=t.libelle, perimetre=t.perimetre))
-                themes_added += 1
-
-        existing_source_urls = set(session.exec(select(Source.url_flux)).all())
-        for s in cfg.load_sources():
-            if s.url_flux not in existing_source_urls:
-                session.add(
-                    Source(
-                        nom=s.nom,
-                        categorie=s.categorie,
-                        methode_collecte=s.methode_collecte,
-                        url_flux=s.url_flux,
-                        est_actif=s.est_actif,
-                    )
-                )
-                sources_added += 1
-
+        themes_ajoutes, themes_mis_a_jour = _sync_themes(session, cfg.load_themes())
+        sources = _sync_sources(session, cfg.load_sources())
         session.commit()
 
-    return themes_added, sources_added
+    return SeedSync(
+        themes_ajoutes=themes_ajoutes,
+        themes_mis_a_jour=themes_mis_a_jour,
+        sources_ajoutees=sources.sources_ajoutees,
+        sources_mises_a_jour=sources.sources_mises_a_jour,
+        sources_orphelines=sources.sources_orphelines,
+        conflits_url=sources.conflits_url,
+    )
 
 
 def seed_demo_data(target_engine: Engine | None = None) -> int | None:

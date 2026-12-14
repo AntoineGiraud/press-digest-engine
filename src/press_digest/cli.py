@@ -61,11 +61,25 @@ def seed(
     ] = False,
 ) -> None:
     """Initialise la BDD et synchronise les thématiques et sources du profil."""
-    themes_added, sources_added = seed_from_profile()
+    bilan = seed_from_profile()
     typer.echo(
-        f"Base initialisée ({settings.database_url}) : "
-        f"+{themes_added} thématique(s), +{sources_added} source(s)."
+        f"Base initialisée ({settings.database_url}) : +{bilan.themes_ajoutes} thématique(s), "
+        f"+{bilan.sources_ajoutees} source(s), "
+        f"{bilan.themes_mis_a_jour + bilan.sources_mises_a_jour} ligne(s) mise(s) à jour."
     )
+    if bilan.sources_orphelines:
+        typer.secho(
+            f"Attention — {len(bilan.sources_orphelines)} source(s) en base ne sont plus dans le "
+            f"profil : {', '.join(bilan.sources_orphelines)}",
+            fg=typer.colors.YELLOW,
+        )
+        typer.echo("         conservées car des articles s'y rattachent ; à supprimer à la main.")
+    if bilan.conflits_url:
+        typer.secho(
+            f"ERREUR — {len(bilan.conflits_url)} source(s) non appliquée(s), url_flux déjà prise : "
+            f"{', '.join(bilan.conflits_url)}",
+            fg=typer.colors.RED,
+        )
     if demo:
         revue_id = seed_demo_data()
         if revue_id is not None:
