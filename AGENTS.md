@@ -18,3 +18,12 @@
 - **Prompts** : les squelettes techniques vivent dans `src/press_digest/ai/prompts/` ; le contexte métier est injecté depuis `PROFILE_DIR/prompts/`.
 - **Collecte** : respecter strictement les paywalls (uniquement flux RSS, APIs publiques et extraits publics).
 - **Tests** : toujours utiliser une base SQLite en mémoire (`sqlite://`) et mocker les appels réseau/LLM.
+
+## Commit & documentation
+
+- **Pas de commit ni de `git add` sans demande explicite** : proposer le message, prêt à coller,
+  corps de **5 lignes maximum** (ce qui change, pourquoi, ce qui casse, comment c'est vérifié).
+- **README concis, par construction** : ce document explique le moteur et ses commandes, il ne
+  reproduit ni le `--help`, ni le schéma de la base, ni l'historique des évolutions. Une section qui
+  dépasse 10 lignes se coupe. Une phrase par limite ou écart.
+- Le détail vit dans le code : un module bien nommé (`report/render.py`) documente mieux qu'un paragraphe.

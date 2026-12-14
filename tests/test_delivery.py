@@ -17,11 +17,8 @@ from press_digest.db.models import (
     Thematique,
 )
 from press_digest.db.seed import seed_from_profile
-from press_digest.delivery.email import (
-    archive_revue_html,
-    coverage_summary,
-    render_revue_html,
-)
+from press_digest.report.render import archive_revue_html, render_revue_html
+from press_digest.report.summary import coverage_summary
 
 WINDOW_START = datetime(2026, 12, 11, 6, 45, tzinfo=UTC)
 WINDOW_END = datetime(2026, 12, 12, 6, 45, tzinfo=UTC)

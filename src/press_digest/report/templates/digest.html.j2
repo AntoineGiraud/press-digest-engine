@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="utf-8" />
-    <title>{{ config.edition.nom }} — {{ revue.date_edition | fr_date }}</title>
+    <title>{{ config.edition.nom }} — {{ coverage.titre if coverage and coverage.titre else (revue.date_edition | fr_date) }}</title>
     <style>
         body.compact-mode .sujet-detail {
             display: none;
@@ -44,23 +44,29 @@
             {% set type_labels = {
                 "quotidienne": "édition quotidienne",
                 "lundi_weekend": "édition du lundi, couvre le week-end",
-                "manuelle": "édition à la demande"
+                "manuelle": "édition à la demande",
+                "periode": "récap de période"
             } %}
         <div style="background: {{ config.affichage.couleur_primaire }}; color: #ffffff; padding: 24px 28px;">
             <div
                 style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.8; margin-bottom: 4px;">
-                Note de veille quotidienne
+                {% if coverage and coverage.mode == "periode" %}Récap de la veille sur
+                période{% else %}Note de veille quotidienne{% endif %}
             </div>
             <h1 style="margin: 0; font-size: 22px; font-weight: 700;">{{ config.edition.nom }}</h1>
             <p style="margin: 6px 0 0; font-size: 14px; opacity: 0.9;">
+                {% if coverage and coverage.mode == "periode" %}
+                {{ type_labels.get(revue.type_edition, revue.type_edition | replace("_", " ")) }}
+                {% else %}
                 Édition du {{ revue.date_edition | fr_date }} ·
                 {{ type_labels.get(revue.type_edition, revue.type_edition | replace("_", " ")) }}
+                {% endif %}
             </p>
 
             {% if coverage and coverage.start %}
             <p style="margin: 12px 0 0; font-size: 15px; font-weight: 600;">
                 Couvre du {{ coverage.start | fr_date }} au {{ coverage.end | fr_date }}
-                {%- if coverage.hours %} — fenêtre {{ coverage.hours }} h{% endif %}
+                {%- if coverage.duree %} — {{ coverage.duree }}{% endif %}
             </p>
             <details style="margin-top: 6px; font-size: 12px; opacity: 0.88;">
                 <summary style="cursor: pointer;">Détails de collecte</summary>
@@ -98,8 +104,9 @@
             <div
                 style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; font-size: 13px;">
                 <div style="margin-bottom: 6px; color: #0f172a;">
-                    <strong>Synthèse{% if stats.scope == "edition" %} (période couverte){% else %}
-                    (depuis l'origine de la veille){% endif %} :</strong>
+                    <strong>Synthèse{% if stats.scope == "edition" %} (période couverte){% elif
+                    stats.scope == "periode" %} (période sélectionnée){% else %} (depuis l'origine
+                    de la veille){% endif %} :</strong>
                     {{ stats.total_scannes }} article{{ 's' if stats.total_scannes != 1 else '' }}
                     scanné{{ 's' if stats.total_scannes != 1 else '' }} ·
                     <strong>{{ stats.total_retenus }} retenus</strong> →
@@ -212,7 +219,8 @@
 
                 {% if not items %}
                 <p class="empty-msg" style="color: #94a3b8; font-size: 13px; font-style: italic; margin: 0;">
-                    Aucune actualité nouvelle retenue aujourd'hui.
+                    Aucune actualité nouvelle retenue
+                    {% if coverage and coverage.mode == "periode" %}sur la période sélectionnée.{% else %}aujourd'hui.{% endif %}
                 </p>
                 {% else %}
                 {% for item in items %}

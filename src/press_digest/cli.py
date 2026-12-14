@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -17,13 +18,16 @@ from press_digest.collectors.feed_probe import probe_feed
 from press_digest.collectors.rss import collect_rss_sources
 from press_digest.config import SourceConfig, settings
 from press_digest.db.seed import seed_demo_data, seed_from_profile
-from press_digest.delivery.email import (
+from press_digest.delivery.email import send_revue_email
+from press_digest.report.context import Periode
+from press_digest.report.dates import fr_date, fr_datetime
+from press_digest.report.render import (
+    archive_periode_html,
     archive_revue_html,
-    coverage_summary,
-    fr_datetime,
+    render_periode_html,
     render_revue_html,
-    send_revue_email,
 )
+from press_digest.report.summary import coverage_summary, derniere_edition, periode_summary
 
 app = typer.Typer(help="Moteur de veille presse quotidienne assistée par IA.")
 
@@ -250,7 +254,20 @@ def _ids(ids: tuple[int, ...], limite: int = 8) -> str:
 @app.command()
 def render(
     revue_id: Annotated[
-        int | None, typer.Option(help="ID de la revue (dernière par défaut).")
+        int | None,
+        typer.Option(help="Rejoue une édition publiée, avec ses sujets à elle. S'utilise seule."),
+    ] = None,
+    last: Annotated[
+        int | None,
+        typer.Option("--last", help="Derniers jours couverts (défaut: 1, le jour même)."),
+    ] = None,
+    date_from: Annotated[
+        date | None,
+        typer.Option("--from", help="Date de début incluse (AAAA-MM-JJ), avec --to."),
+    ] = None,
+    date_to: Annotated[
+        date | None,
+        typer.Option("--to", help="Date de fin incluse (AAAA-MM-JJ), avec --from."),
     ] = None,
     output: Annotated[Path, typer.Option(help="Fichier HTML de prévisualisation.")] = Path(
         "preview_revue.html"
@@ -262,13 +279,72 @@ def render(
         str | None, typer.Option(help="Nom du fichier d'archive (défaut: <date>_<type>.html).")
     ] = None,
 ) -> None:
-    """Génère le rendu HTML d'une revue, l'archive et l'écrit en prévisualisation."""
-    rid, html = render_revue_html(revue_id=revue_id)
+    """Génère le HTML d'une période de veille (la dernière journée par défaut).
+
+    Sans option, le récap couvre la journée en cours dans le fuseau de l'édition. Un récap de
+    semaine se demande avec `--last 7` ou `--from/--to` : il recompose les sujets déjà analysés,
+    sans rappeler le LLM, et n'enregistre rien en base.
+    """
+    bornes_demandees = last is not None or date_from is not None or date_to is not None
+    if revue_id is not None and bornes_demandees:
+        typer.secho(
+            "ERREUR — `--revue-id` s'utilise seule : une édition publiée a déjà ses sujets et sa "
+            "période.",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=2)
+
+    if revue_id is not None:
+        rid, html = render_revue_html(revue_id=revue_id)
+        output.write_text(html, encoding="utf-8")
+        typer.echo(f"Revue #{rid} rendue dans {output.resolve()} — {coverage_summary(rid)}.")
+        if archive:
+            path = archive_revue_html(rid, html, name=archive_name)
+            typer.echo(f"Archivée dans {path}")
+        return
+
+    if (date_from is None) != (date_to is None):
+        typer.secho(
+            "ERREUR — `--from` et `--to` vont ensemble : sans une des deux bornes la plage reste "
+            "ouverte.",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=2)
+    if last is not None and date_from is not None:
+        typer.secho(
+            "ERREUR — choisissez `--last` ou `--from/--to`, pas les deux.", fg=typer.colors.RED
+        )
+        raise typer.Exit(code=2)
+
+    timezone = settings.load_profile_config().edition.timezone
+    try:
+        periode = (
+            Periode.entre_dates(date_from, date_to, timezone)
+            if date_from is not None and date_to is not None
+            else Periode.derniers_jours(1 if last is None else last, timezone)
+        )
+    except ValueError as exc:
+        typer.secho(f"ERREUR — {exc}", fg=typer.colors.RED)
+        raise typer.Exit(code=2) from exc
+
+    bilan, html = render_periode_html(periode)
+    if bilan.nb_articles == 0:
+        typer.secho(
+            f"ERREUR — aucun article arrivé du {fr_date(periode.date_debut)} au "
+            f"{fr_date(periode.date_fin)} : rien n'a été écrit ni archivé.",
+            fg=typer.colors.RED,
+        )
+        typer.echo(
+            f"         Dernière édition enregistrée : {derniere_edition()} — la rejouer avec "
+            "`press-digest render --revue-id <id>`."
+        )
+        raise typer.Exit(code=1)
+
     output.write_text(html, encoding="utf-8")
-    typer.echo(f"Revue #{rid} rendue dans {output.resolve()} — {coverage_summary(rid)}.")
+    typer.echo(f"{periode_summary(periode, bilan)} Rendu dans {output.resolve()}.")
     if archive:
-        path = archive_revue_html(rid, html, name=archive_name)
-        typer.echo(f"Archivée dans {path}")
+        path = archive_periode_html(periode, html, name=archive_name)
+        typer.echo(f"Archivé dans {path}")
 
 
 @app.command("run-daily")

@@ -14,6 +14,7 @@ Conçu pour séparer strictement la **collecte déterministe** (flux RSS, datati
 - **Éditions adaptatives, et période couverte affichée** : fenêtre de 24h en semaine, 72h le lundi matin pour couvrir le week-end, déclenchement manuel à la demande. La fenêtre réellement appliquée est **enregistrée sur l'édition** (`coverage_from` / `coverage_to`) et rappelée en tête du rapport, avec le détail horaire en repli.
 - **Sorties IA structurées** : contrats JSON stricts via Pydantic (hiérarchisation de priorité 1 à 4, chiffres clés, impact cible et suggestions d'angles éditoriaux).
 - **Diffusion email & archives** : envoi automatique d'un email HTML (Resend), et archivage systématique du rapport dans `<PROFILE_DIR>/data/revues-presse/<date>_<type>.html`.
+- **Récap de période à la demande** : `render --last 7` ou `--from/--to` recompose, sans rappeler le LLM, les sujets portés par les articles arrivés sur la plage.
 - **Base de données portable** : modélisée avec `SQLModel` sur SQLite par défaut, prête pour une bascule transparente vers PostgreSQL.
 
 ---
@@ -30,7 +31,8 @@ press-digest-engine/            # Moteur générique (public)
 │   ├── db/                     # Modèles SQLModel, moteur DB et seed idempotent
 │   ├── collectors/             # Collecte RSS et extraction de texte public
 │   ├── ai/                     # Schémas Pydantic, pipeline LLM et squelettes de prompts
-│   └── delivery/               # Génération HTML, archivage et envoi email
+│   ├── report/                 # Contexte du rapport (édition ou période), gabarit HTML, archivage
+│   └── delivery/               # Envoi email (Resend)
 └── tests/                      # Tests unitaires (SQLite en mémoire)
 ```
 
@@ -112,7 +114,7 @@ uv run press-digest seed                     # synchronise le profil (et --demo 
 uv run press-digest collect --hours 24       # affiche la fenêtre appliquée et les flux en erreur
 uv run press-digest analyze                  # analyse les lots en attente
 uv run press-digest analyze --rejouer-erreurs    # renvoie au LLM les lots restés en échec
-uv run press-digest render                   # preview + archive ; --no-archive, --archive-name
+uv run press-digest render                   # récap du jour ; voir « Récap de période » ci-dessous
 ```
 
 ---
@@ -129,10 +131,31 @@ Chaque revue porte la fenêtre réellement traitée, et plus seulement sa date d
   fuseau (`edition.timezone`, appliqué au rendu) étant dans le détail repliable ;
 - les chiffres de la barre de synthèse (« articles scannés / retenus ») sont **bornés sur cette même
   période**. Sur une édition antérieure à ce suivi, la synthèse l'indique explicitement
-  (« depuis l'origine de la veille ») plutôt que d'afficher un faux périmètre.
+  (« depuis l'origine de la veille ») plutôt que d'afficher un faux périmètre ;
+- les sujets sont classés **par priorité (P1 → P4)** dans l'édition comme dans le récap de période,
+  à priorité égale l'ordre d'enregistrement en base est conservé.
 
 Le HTML est stocké en base (`revues_presse.contenu_html`) et archivé dans
 `<PROFILE_DIR>/data/revues-presse/<date_edition>_<type_edition>.html`.
+
+---
+
+## Récap de période
+
+```bash
+uv run press-digest render                        # la journée en cours (fuseau de l'édition)
+uv run press-digest render --last 7               # 7 derniers jours
+uv run press-digest render --from 2026-12-01 --to 2026-12-07   # dates incluses
+uv run press-digest render --revue-id 12          # rejoue l'édition publiée, telle quelle
+```
+
+Le récap **recompose ce qui a déjà été analysé** : sujets portés par un article arrivé (`date_collecte`)
+dans la plage, articles listés et compteurs bornés dessus. Aucun appel LLM, rien écrit en base — le HTML
+et son archive `recap_<from>_au_<to>.html` sont les seuls artefacts. Plage vide : rien n'est écrit,
+code de sortie 1.
+
+`--revue-id` reste le seul mode fidèle à une édition **telle qu'envoyée** : les résumés `Sujet` sont
+réécrits à chaque passe, donc recomposer une semaine ne rend pas le texte publié ce jour-là.
 
 ---
 

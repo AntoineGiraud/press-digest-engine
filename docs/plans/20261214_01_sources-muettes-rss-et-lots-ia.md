@@ -218,7 +218,7 @@ son avertissement actuel.
 - [x] **D2.** `collect --hours 24` sur le profil CNAFC : les 3 nouvelles sources doivent produire des
       articles datés (ou expliquer pourquoi 0 dans la fenêtre).
 - [x] **E1.** README + roadmap ; harnais complet `ruff` / `ty` / `pytest` / `prek run --all-files`.
-- [ ] **E2.** Commits locaux séparés : `fix(profil)`, `fix(seed)`, `feat(collecteurs)` sonde,
+- [x] **E2.** Commits locaux séparés : `fix(profil)`, `fix(seed)`, `feat(collecteurs)` sonde,
       `fix(ia)` fiabilité des lots, `docs`. **Aucun push.**
 
 ## Vérification
