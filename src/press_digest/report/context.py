@@ -20,7 +20,14 @@ from press_digest.db.models import (
     Thematique,
     as_utc,
 )
-from press_digest.report.dates import fin_jour, fr_date, jour, local, minuit_jour
+from press_digest.report.dates import (
+    fin_jour,
+    fr_date,
+    fr_date_courte,
+    fr_intervalle,
+    jour,
+    minuit_jour,
+)
 
 
 @dataclass(frozen=True)
@@ -60,22 +67,26 @@ class Periode:
         return (jour(self.end, self.timezone) - jour(self.start, self.timezone)).days + 1
 
     @property
-    def date_debut(self) -> datetime | None:
-        return local(self.start, self.timezone)
+    def libelle(self) -> str:
+        """`du 8 au 14 déc. 2026`, `le 3 déc. 2026` : une journée ne se dit pas en plage."""
+        return fr_intervalle(jour(self.start, self.timezone), jour(self.end, self.timezone))
 
     @property
-    def date_fin(self) -> datetime | None:
-        return local(self.end, self.timezone)
+    def duree_courte(self) -> str:
+        """La puce de la ligne de synthèse : `7 j`, `1 j`."""
+        return f"{self.jours} j"
 
     @property
-    def borne(self) -> str:
-        """`01/12/2026 → 07/12/2026`, la période telle qu'elle se lit dans un titre."""
-        return f"{fr_date(self.date_debut)} → {fr_date(self.date_fin)}"
+    def nom_fichier(self) -> str:
+        """Nom d'archive : la date seule sur une journée, les deux bornes sur une plage."""
+        debut, fin = jour(self.start, self.timezone), jour(self.end, self.timezone)
+        return f"recap_{debut}.html" if debut == fin else f"recap_{debut}_au_{fin}.html"
 
     @property
     def duree(self) -> str:
+        """Vide sur une journée : la date l'a déjà dit, la durée ferait double emploi."""
         jours = self.jours
-        return f"{jours} jour" + ("s" if jours > 1 else "")
+        return "" if jours < 2 else f"{jours} jours"
 
     def contient(self, value: datetime | None) -> bool:
         if value is None:
@@ -165,13 +176,19 @@ def _assemble(
     scope: str,
     coverage_start: datetime | None,
     coverage_end: datetime | None,
-    duree: str,
-    weekend: bool,
-    mode: str,
+    duree_courte: str,
     titre: str | None,
 ) -> dict[str, Any]:
     """Un assemblage pour les deux modes : sujets retenus, compteurs et période annoncée."""
     tz = profile_cfg.edition.timezone
+    interval = (
+        ""
+        if coverage_start is None or coverage_end is None
+        else fr_intervalle(jour(coverage_start, tz), jour(coverage_end, tz))
+    )
+    synthese = f"{interval}" if interval else ""
+    if "1 j" not in duree_courte:
+        synthese += f" → {duree_courte}"
     themes = session.exec(select(Thematique)).all()
     theme_map = {t.id: t.libelle for t in themes if t.id is not None}
     all_sources = session.exec(select(Source)).all()
@@ -248,22 +265,11 @@ def _assemble(
     nb_en_erreur = sum(1 for a in perimetre if a.statut_traitement == STATUT_ERREUR)
     nb_non_classes = sum(1 for a in perimetre if a.statut_traitement == STATUT_NON_CLASSE)
     coverage = {
-        "start": local(coverage_start, tz),
-        "end": local(coverage_end, tz),
-        "duree": duree,
+        "synthese": synthese,
         "titre": titre,
-        "mode": mode,
-        "timezone": tz,
-        "scope": scope,
-        "weekend": weekend,
         # Seules les sources RSS sont réellement parcourues par le moteur
-        "nb_sources_collectees": sum(
-            1 for s in all_sources if s.est_actif and s.methode_collecte == "rss"
-        ),
-        "nb_articles": len(perimetre),
+        "nb_sources": sum(1 for s in all_sources if s.est_actif and s.methode_collecte == "rss"),
         # Un lot perdu ou un article oublié par le modèle doit se voir dans le rapport
-        "nb_en_erreur": nb_en_erreur,
-        "nb_non_classes": nb_non_classes,
         "nb_non_analyses": nb_en_erreur + nb_non_classes,
         "hint_rejeu": _hint_rejeu(nb_en_erreur, nb_non_classes),
     }
@@ -291,10 +297,10 @@ def contexte_edition(
     # Un second `analyze` le même jour élargit la fenêtre : les compteurs suivent cette fenêtre
     perimetre = _bornes(tous, revue.coverage_from, revue.coverage_to)
     scope = "edition" if perimetre is not None else "base"
-    duree = (
+    duree_courte = (
         ""
         if revue.coverage_from is None or revue.coverage_to is None
-        else f"fenêtre {_heures(revue.coverage_from, revue.coverage_to)} h"
+        else f"{_heures(revue.coverage_from, revue.coverage_to)} h"
     )
 
     return _assemble(
@@ -308,10 +314,8 @@ def contexte_edition(
         scope=scope,
         coverage_start=revue.coverage_from,
         coverage_end=revue.coverage_to,
-        duree=duree,
-        weekend=revue.type_edition == "lundi_weekend",
-        mode="edition",
-        titre=None,
+        duree_courte=duree_courte,
+        titre=fr_date_courte(revue.date_edition),
     )
 
 
@@ -339,8 +343,6 @@ def contexte_periode(
         scope="periode",
         coverage_start=periode.start,
         coverage_end=periode.end,
-        duree=periode.duree,
-        weekend=False,
-        mode="periode",
-        titre=periode.borne,
+        duree_courte=periode.duree_courte,
+        titre=periode.libelle,
     )

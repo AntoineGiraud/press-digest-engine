@@ -89,7 +89,7 @@ def _make_revue(
     return revue.id
 
 
-def test_rendu_annonce_sa_periode_couverte(
+def test_la_periode_couverte_n_est_dite_qu_en_ligne_de_synthese(
     in_memory_engine: Engine, app_settings: Settings
 ) -> None:
     seed_from_profile(target_engine=in_memory_engine, app_settings=app_settings)
@@ -99,10 +99,14 @@ def test_rendu_annonce_sa_periode_couverte(
     _, html = render_revue_html(
         revue_id=revue_id, target_engine=in_memory_engine, app_settings=app_settings
     )
+    text = flat(html)
 
-    assert "Couvre du 11/12/2026 au 12/12/2026 — fenêtre 24 h" in flat(html)
-    # Le détail repliable porte l'heure, jamais l'en-tête
-    assert "Du 11/12/2026 07:45 au 12/12/2026 07:45 (Europe/Paris)" in flat(html)
+    assert "Synthèse 24 h (du 11 au 12 déc. 2026) :" in text
+    assert "Édition du 12 déc. 2026" in text
+    # Plus rien ne répète la plage : ni ligne « Couvre … », ni détail repliable
+    assert "Couvre" not in text
+    assert "Détails de collecte" not in text
+    assert "11/12/2026" not in text
 
 
 def test_stats_bornees_sur_la_periode_couverte(
@@ -117,7 +121,7 @@ def test_stats_bornees_sur_la_periode_couverte(
     )
     text = flat(html)
 
-    assert "Synthèse (période couverte) :" in text
+    assert "Synthèse 24 h (du 11 au 12 déc. 2026) :" in text
     assert "2 articles scannés" in text
     assert "1 retenus" in text
     # Les 3 articles collectés hors fenêtre restent hors décompte
@@ -150,7 +154,7 @@ def test_coverage_resume_pour_la_sortie_cli(
 
     assert (
         coverage_summary(revue_id, target_engine=in_memory_engine, app_settings=app_settings)
-        == "couvre du 11/12/2026 au 12/12/2026 — fenêtre 24 h"
+        == "couvre du 11 au 12 déc. 2026 — fenêtre 24 h"
     )
 
 
@@ -202,8 +206,8 @@ def test_le_rapport_signale_les_articles_non_analyses(
     assert "2 article(s) de la période n'ont pas été analysés" in text
     assert "press-digest analyze --rejouer-erreurs" in text
     assert "press-digest analyze --rejouer-non-classes" in text
-    # L'avertissement reste hors du bloc repliable : Gmail et Outlook replient <details>
-    assert html.index("</details>") < html.index("n'ont pas été analysés")
+    # L'alerte ne tombe jamais dans un repli : seuls les <details> des listes d'articles plient
+    assert "Détails de collecte" not in text
 
 
 def test_aucune_alerte_quand_tout_a_ete_analyse(

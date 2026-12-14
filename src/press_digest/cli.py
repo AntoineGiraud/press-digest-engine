@@ -20,7 +20,7 @@ from press_digest.config import SourceConfig, settings
 from press_digest.db.seed import seed_demo_data, seed_from_profile
 from press_digest.delivery.email import send_revue_email
 from press_digest.report.context import Periode
-from press_digest.report.dates import fr_date, fr_datetime
+from press_digest.report.dates import fr_datetime
 from press_digest.report.render import (
     archive_periode_html,
     archive_revue_html,
@@ -330,8 +330,7 @@ def render(
     bilan, html = render_periode_html(periode)
     if bilan.nb_articles == 0:
         typer.secho(
-            f"ERREUR — aucun article arrivé du {fr_date(periode.date_debut)} au "
-            f"{fr_date(periode.date_fin)} : rien n'a été écrit ni archivé.",
+            f"ERREUR — aucun article arrivé {periode.libelle} : rien n'a été écrit ni archivé.",
             fg=typer.colors.RED,
         )
         typer.echo(

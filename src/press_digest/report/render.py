@@ -16,20 +16,19 @@ from press_digest.report.context import (
     contexte_edition,
     contexte_periode,
 )
-from press_digest.report.dates import fr_date, fr_datetime, jour
+from press_digest.report.dates import fr_date_courte
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 ARCHIVE_SUBFOLDER = ("data", "revues-presse")
 
 
 def _rendu(contexte: dict[str, Any], app_settings: Settings) -> str:
-    """Applique le gabarit ; les filtres de date sont ceux du rapport, pas la locale de l'hôte."""
+    """Le gabarit appliqué ; les mois français viennent du rapport, pas de la locale de l'hôte."""
     env = Environment(
         loader=FileSystemLoader(TEMPLATES_DIR),
         autoescape=select_autoescape(["html", "j2"]),
     )
-    env.filters["fr_date"] = fr_date
-    env.filters["fr_datetime"] = fr_datetime
+    env.filters["fr_date_courte"] = fr_date_courte
     return env.get_template("digest.html.j2").render(
         config=app_settings.load_profile_config(), **contexte
     )
@@ -109,10 +108,7 @@ def archive_periode_html(
 ) -> Path:
     """Archive un récap de période à côté des éditions, sous un nom qui porte ses deux bornes."""
     cfg = app_settings or settings
-    filename = name or (
-        f"recap_{jour(periode.start, periode.timezone)}_au_"
-        f"{jour(periode.end, periode.timezone)}.html"
-    )
+    filename = name or periode.nom_fichier
 
     folder = cfg.profile_dir.joinpath(*ARCHIVE_SUBFOLDER)
     folder.mkdir(parents=True, exist_ok=True)

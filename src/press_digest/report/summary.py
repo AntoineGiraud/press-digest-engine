@@ -7,7 +7,7 @@ from press_digest.config import Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import RevuePresse, as_utc
 from press_digest.report.context import BilanPeriode, Periode
-from press_digest.report.dates import fr_date, local
+from press_digest.report.dates import fr_intervalle, jour, local
 
 
 def coverage_summary(
@@ -32,14 +32,15 @@ def coverage_summary(
 
     if start is None or end is None:
         return "période couverte non enregistrée pour cette édition"
-    return f"couvre du {fr_date(start)} au {fr_date(end)} — fenêtre {span} h"
+    fenetre = f" — fenêtre {span} h" if span else ""
+    return f"couvre {fr_intervalle(jour(start, tz), jour(end, tz))}{fenetre}"
 
 
 def periode_summary(periode: Periode, bilan: BilanPeriode) -> str:
-    """Ligne CLI d'un récap de période : la plage demandée, puis ce qu'elle a vraiment donné."""
+    """La plage demandée, puis ce qu'elle a vraiment donné ; date seule sur une journée."""
+    duree = f" — {periode.duree}" if periode.duree else ""
     return (
-        f"Période du {fr_date(periode.date_debut)} au {fr_date(periode.date_fin)}"
-        f" — {periode.duree} : {bilan.nb_articles} article(s) arrivé(s), "
+        f"{periode.libelle.capitalize()}{duree} : {bilan.nb_articles} article(s) arrivé(s), "
         f"{bilan.nb_sujets} sujet(s) retenu(s)."
     )
 

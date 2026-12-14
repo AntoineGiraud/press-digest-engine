@@ -3,7 +3,8 @@
 
 <head>
     <meta charset="utf-8" />
-    <title>{{ config.edition.nom }} — {{ coverage.titre if coverage and coverage.titre else (revue.date_edition | fr_date) }}</title>
+    <title>{{ config.edition.nom }} — {{ coverage.titre if coverage and coverage.titre else (revue.date_edition |
+        fr_date_courte) }}</title>
     <style>
         body.compact-mode .sujet-detail {
             display: none;
@@ -40,61 +41,19 @@
     <div
         style="max-width: 760px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
 
-        <!-- EN-TÊTE -->
-            {% set type_labels = {
-                "quotidienne": "édition quotidienne",
-                "lundi_weekend": "édition du lundi, couvre le week-end",
-                "manuelle": "édition à la demande",
-                "periode": "récap de période"
-            } %}
+        <!-- EN-TÊTE : l'identité du document ; la période n'est dite qu'une fois, dans la synthèse -->
         <div style="background: {{ config.affichage.couleur_primaire }}; color: #ffffff; padding: 24px 28px;">
-            <div
-                style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.8; margin-bottom: 4px;">
-                {% if coverage and coverage.mode == "periode" %}Récap de la veille sur
-                période{% else %}Note de veille quotidienne{% endif %}
-            </div>
-            <h1 style="margin: 0; font-size: 22px; font-weight: 700;">{{ config.edition.nom }}</h1>
-            <p style="margin: 6px 0 0; font-size: 14px; opacity: 0.9;">
-                {% if coverage and coverage.mode == "periode" %}
-                {{ type_labels.get(revue.type_edition, revue.type_edition | replace("_", " ")) }}
-                {% else %}
-                Édition du {{ revue.date_edition | fr_date }} ·
-                {{ type_labels.get(revue.type_edition, revue.type_edition | replace("_", " ")) }}
-                {% endif %}
-            </p>
-
-            {% if coverage and coverage.start %}
-            <p style="margin: 12px 0 0; font-size: 15px; font-weight: 600;">
-                Couvre du {{ coverage.start | fr_date }} au {{ coverage.end | fr_date }}
-                {%- if coverage.duree %} — {{ coverage.duree }}{% endif %}
-            </p>
-            <details style="margin-top: 6px; font-size: 12px; opacity: 0.88;">
-                <summary style="cursor: pointer;">Détails de collecte</summary>
-                <div style="margin-top: 4px; line-height: 1.7;">
-                    Du {{ coverage.start | fr_datetime }} au {{ coverage.end | fr_datetime }}
-                    ({{ coverage.timezone }})<br />
-                    {{ coverage.nb_articles }} article(s) lu(s) sur
-                    {{ coverage.nb_sources_collectees }} source(s) parcourue(s)
-                </div>
-            </details>
-            {% if coverage.nb_non_analyses %}
-            <p style="margin: 8px 0 0; font-size: 13px; color: #b45309;">
-                ⚠ {{ coverage.nb_non_analyses }} article(s) de la période n'ont pas été analysés —
-                relancer avec {{ coverage.hint_rejeu }}.
-            </p>
-            {% endif %}
-            {% elif coverage %}
-            <p style="margin: 12px 0 0; font-size: 13px; opacity: 0.85;">
-                Période couverte non enregistrée pour cette édition : chiffres annoncés sur toute la base.
-            </p>
-            {% if coverage.nb_non_analyses %}
-            <p style="margin: 8px 0 0; font-size: 13px; color: #b45309;">
-                ⚠ {{ coverage.nb_non_analyses }} article(s) de la période n'ont pas été analysés —
-                relancer avec {{ coverage.hint_rejeu }}.
-            </p>
-            {% endif %}
-
-            {% endif %}
+            <h1 style="margin: 0; font-size: 22px; font-weight: 700;">
+                {{ config.edition.nom }}
+                <span style="margin: 6px 0 0; font-size: 14px; opacity: 0.9;">
+                    {% if revue.type_edition == "periode" %}
+                    {% if coverage and coverage.synthese %} {{ coverage.synthese}}{% endif %}
+                    {% else %}
+                    Édition du {{revue.date_edition | fr_date_courte }}
+                    {% if revue.type_edition == "lundi_weekend" %} · couvre le week-end{% endif %}
+                    {% endif %}
+                </span>
+            </h1>
         </div>
 
         <div style="padding: 20px 28px 28px;">
@@ -104,14 +63,18 @@
             <div
                 style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; font-size: 13px;">
                 <div style="margin-bottom: 6px; color: #0f172a;">
-                    <strong>Synthèse{% if stats.scope == "edition" %} (période couverte){% elif
-                    stats.scope == "periode" %} (période sélectionnée){% else %} (depuis l'origine
-                    de la veille){% endif %} :</strong>
-                    {{ stats.total_scannes }} article{{ 's' if stats.total_scannes != 1 else '' }}
-                    scanné{{ 's' if stats.total_scannes != 1 else '' }} ·
-                    <strong>{{ stats.total_retenus }} retenus</strong> →
+                    <strong>Synthèse</strong> {{ stats.total_retenus }} / {{ stats.total_scannes }} articles retenus
+                    {%- if coverage and coverage.nb_sources %} sur {{ coverage.nb_sources }} sources{% endif %}
+                    →
                     <strong>{{ stats.nb_sujets }} sujet(s)</strong>
                 </div>
+
+                {% if coverage and coverage.nb_non_analyses %}
+                <p style="margin: 6px 0 0; font-size: 12.5px; color: #b45309;">
+                    ⚠ {{ coverage.nb_non_analyses }} article(s) de la période n'ont pas été analysés —
+                    relancer avec {{ coverage.hint_rejeu }}.
+                </p>
+                {% endif %}
 
                 <div style="color: #475569; font-size: 12px;">
                     {% for cat, vals in stats.par_categorie.items() %}
@@ -219,8 +182,7 @@
 
                 {% if not items %}
                 <p class="empty-msg" style="color: #94a3b8; font-size: 13px; font-style: italic; margin: 0;">
-                    Aucune actualité nouvelle retenue
-                    {% if coverage and coverage.mode == "periode" %}sur la période sélectionnée.{% else %}aujourd'hui.{% endif %}
+                    Aucune actualité nouvelle retenue sur la période.
                 </p>
                 {% else %}
                 {% for item in items %}

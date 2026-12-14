@@ -23,11 +23,13 @@ from press_digest.db.models import (
 )
 from press_digest.db.seed import seed_from_profile
 from press_digest.report.context import Periode
+from press_digest.report.dates import fr_intervalle
 from press_digest.report.render import (
     archive_periode_html,
     render_periode_html,
     render_revue_html,
 )
+from press_digest.report.summary import periode_summary
 
 # 7 jours calendaires du fuseau de l'édition, bornes incluses
 PERIODE = Periode.entre_dates(date(2026, 12, 1), date(2026, 12, 7), "Europe/Paris")
@@ -130,7 +132,7 @@ def test_suit_un_sujet_jamais_publie_mais_porte_par_un_article_de_la_plage(
     assert "Sujet hors plage" not in texte
 
 
-def test_en_tete_annonce_une_plage_en_jours(base: Engine, app_settings: Settings) -> None:
+def test_la_synthese_annonce_la_plage_en_jours(base: Engine, app_settings: Settings) -> None:
     with Session(base) as session:
         theme_id, source_id = _identifiants(session)
         _article(
@@ -140,10 +142,13 @@ def test_en_tete_annonce_une_plage_en_jours(base: Engine, app_settings: Settings
     _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
     texte = flat(html)
 
-    assert "Couvre du 01/12/2026 au 07/12/2026 — 7 jours" in texte
-    assert "Récap de la veille sur période" in texte
-    assert "Du 01/12/2026 00:00 au 07/12/2026 23:59 (Europe/Paris)" in texte
-    assert "Note de veille quotidienne" not in texte
+    assert "Synthèse 7 j (du 1er au 7 déc. 2026) :" in texte
+    assert re.search(r"1 article scanné sur \d+ sources", texte)
+    assert "Récap de période" in texte
+    # Dans le corps, la plage n'est dite qu'une fois (le <title> la porte pour l'onglet et l'objet)
+    assert flat(html.split("</head>")[1]).count("1er au 7 déc. 2026") == 1
+    assert "Édition du" not in texte
+    assert "Détails de collecte" not in texte
 
 
 def test_compteurs_sur_la_periode_selectionnee(base: Engine, app_settings: Settings) -> None:
@@ -158,7 +163,7 @@ def test_compteurs_sur_la_periode_selectionnee(base: Engine, app_settings: Setti
     _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
     texte = flat(html)
 
-    assert "Synthèse (période sélectionnée) :" in texte
+    assert "Synthèse 7 j (du 1er au 7 déc. 2026) :" in texte
     assert "2 articles scannés" in texte
     assert "6 articles scannés" not in texte
 
@@ -228,6 +233,15 @@ def test_les_sujets_sortent_par_priorite_en_période_comme_en_édition(
         assert texte.index("Sujet P1") < texte.index("Sujet P2") < texte.index("Sujet P3")
 
 
+def test_les_plages_se_disent_en_francais_sans_dependre_de_la_locale() -> None:
+    """`strftime('%b')` écrit « Dec » sur un runner sans locale française : les mois sont en dur."""
+    assert fr_intervalle(date(2026, 12, 8), date(2026, 12, 14)) == "du 8 au 14 déc. 2026"
+    assert fr_intervalle(date(2026, 11, 26), date(2026, 12, 2)) == "du 26 nov. au 2 déc. 2026"
+    assert fr_intervalle(date(2026, 12, 1), date(2026, 12, 7)) == "du 1er au 7 déc. 2026"
+    assert fr_intervalle(date(2026, 12, 3), date(2026, 12, 3)) == "le 3 déc. 2026"
+    assert fr_intervalle(date(2025, 12, 28), date(2026, 1, 4)) == "du 28 déc. 2025 au 4 janv. 2026"
+
+
 def test_plage_sans_article_ne_produit_aucun_fichier(
     base: Engine,
     app_settings: Settings,
@@ -253,5 +267,28 @@ def test_plage_sans_article_ne_produit_aucun_fichier(
 
     assert resultat.exit_code == 1
     assert not sortie.exists()
-    assert "aucun article arrivé du 01/01/2020 au 05/01/2020" in resultat.stdout
+    assert "aucun article arrivé du 1er au 5 janv. 2020" in resultat.stdout
     assert "Revue #1 du 03/12/2026" in resultat.stdout
+
+
+def test_une_journee_unique_se_dit_en_une_date(base: Engine, app_settings: Settings) -> None:
+    """« Couvre du 14/12 au 14/12 — 1 jour » est une façon longue de dire « le 14/12 »."""
+    with Session(base) as session:
+        theme_id, source_id = _identifiants(session)
+        _article(
+            session, source_id, "https://e.org/a", DEDANS, sujet=_sujet(session, theme_id, "Sujet")
+        )
+
+    un_jour = Periode.entre_dates(date(2026, 12, 3), date(2026, 12, 3), "Europe/Paris")
+    bilan, html = render_periode_html(un_jour, target_engine=base, app_settings=app_settings)
+    texte = flat(html)
+
+    assert un_jour.nom_fichier == "recap_2026-12-03.html"
+    assert PERIODE.nom_fichier == "recap_2026-12-01_au_2026-12-07.html"
+    assert "Synthèse 1 j (le 3 déc. 2026) :" in texte
+    assert "Couvre" not in texte
+    assert "03/12/2026" not in texte
+    assert "Récap de période" in texte
+    assert periode_summary(un_jour, bilan) == (
+        "Le 3 déc. 2026 : 1 article(s) arrivé(s), 1 sujet(s) retenu(s)."
+    )
