@@ -13,8 +13,8 @@ sources:
 
   - nom: "DREES"
     categorie: institution
-    methode_collecte: search
-    url_flux: "site:drees.solidarites-sante.gouv.fr/publications"
+    methode_collecte: rss
+    url_flux: "https://drees.solidarites-sante.gouv.fr/rss.xml"
     est_actif: true
 
   - nom: "Franceinfo Société"
