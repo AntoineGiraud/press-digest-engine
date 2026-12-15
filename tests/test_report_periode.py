@@ -1,7 +1,7 @@
 """Le récap de période : ce qui est arrivé entre deux dates, recomposé sans LLM et sans écriture."""
 
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 import pytest
@@ -240,6 +240,16 @@ def test_les_plages_se_disent_en_francais_sans_dependre_de_la_locale() -> None:
     assert fr_intervalle(date(2025, 12, 28), date(2026, 1, 4)) == "du 28 déc. 2025 au 4 janv. 2026"
 
 
+def _boucher_la_cli(
+    monkeypatch: pytest.MonkeyPatch, app_settings: Settings, in_memory_engine: Engine
+) -> None:
+    """La CLI parle à la base en mémoire et au profil d'exemple, pas à ceux du poste."""
+    monkeypatch.setattr("press_digest.cli.settings", app_settings)
+    monkeypatch.setattr("press_digest.report.render.default_engine", in_memory_engine)
+    monkeypatch.setattr("press_digest.report.summary.default_engine", in_memory_engine)
+    monkeypatch.setattr("press_digest.report.summary.settings", app_settings)
+
+
 def test_plage_sans_article_ne_produit_aucun_fichier(
     base: Engine,
     app_settings: Settings,
@@ -252,10 +262,7 @@ def test_plage_sans_article_ne_produit_aucun_fichier(
         session.add(RevuePresse(date_edition=date(2026, 12, 3)))
         session.commit()
 
-    monkeypatch.setattr("press_digest.cli.settings", app_settings)
-    monkeypatch.setattr("press_digest.report.render.default_engine", in_memory_engine)
-    monkeypatch.setattr("press_digest.report.summary.default_engine", in_memory_engine)
-    monkeypatch.setattr("press_digest.report.summary.settings", app_settings)
+    _boucher_la_cli(monkeypatch, app_settings, in_memory_engine)
 
     sortie = tmp_path / "recap.html"
     resultat = CliRunner().invoke(
@@ -283,10 +290,7 @@ def test_date_unique_rend_une_journee_sans_plage(
             session, source_id, "https://e.org/a", DEDANS, sujet=_sujet(session, theme_id, "Sujet")
         )
 
-    monkeypatch.setattr("press_digest.cli.settings", app_settings)
-    monkeypatch.setattr("press_digest.report.render.default_engine", in_memory_engine)
-    monkeypatch.setattr("press_digest.report.summary.default_engine", in_memory_engine)
-    monkeypatch.setattr("press_digest.report.summary.settings", app_settings)
+    _boucher_la_cli(monkeypatch, app_settings, in_memory_engine)
 
     sortie = tmp_path / "recap.html"
     resultat = CliRunner().invoke(
@@ -299,11 +303,65 @@ def test_date_unique_rend_une_journee_sans_plage(
     assert "le 3 déc. 2026" in flat(sortie.read_text(encoding="utf-8"))
 
 
+def test_from_sans_to_couvre_jusqua_aujourdhui(
+    base: Engine,
+    app_settings: Settings,
+    in_memory_engine: Engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Une borne de début seule se ferme à aujourd'hui, comme `collect --from`."""
+    aujourdhui = datetime.now(UTC).date()
+    avec_un_article_ici(
+        base, datetime.combine(aujourdhui - timedelta(days=2), time(12), tzinfo=UTC)
+    )
+    _boucher_la_cli(monkeypatch, app_settings, in_memory_engine)
+
+    sortie = tmp_path / "recap.html"
+    resultat = CliRunner().invoke(
+        app,
+        [
+            "render",
+            "--from",
+            str(aujourdhui - timedelta(days=6)),
+            "--output",
+            str(sortie),
+            "--no-archive",
+        ],
+    )
+
+    assert resultat.exit_code == 0, resultat.stdout
+    assert "1 article(s) arrivé(s), 1 sujet(s) retenu(s)" in resultat.stdout
+
+
+def test_from_en_avenir_refuse_car_la_fin_vaut_aujourdhui(
+    app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sans `--to` la fin se prend à aujourd'hui : une borne de début future est inversée."""
+    _boucher_la_cli_simple(monkeypatch, app_settings)
+
+    resultat = CliRunner().invoke(
+        app,
+        ["render", "--from", str(datetime.now(UTC).date() + timedelta(days=10)), "--no-archive"],
+    )
+
+    assert resultat.exit_code == 2
+    assert "Période inversée" in resultat.stdout
+
+
+def test_to_sans_from_refuse(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fermer une plage sans l'ouvrir laisserait tout l'historique dedans."""
+    resultat = CliRunner().invoke(app, ["render", "--to", "2026-12-07"])
+
+    assert resultat.exit_code == 2
+    assert "`--to` sans `--from`" in resultat.stdout
+
+
 def test_date_exclut_les_autres_fenetres(
     app_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Deux façons de dire la période, deux réponses différentes : la CLI refuse."""
-    monkeypatch.setattr("press_digest.cli.settings", app_settings)
+    _boucher_la_cli_simple(monkeypatch, app_settings)
 
     bornes_interdites = [
         ["--date", "2026-12-03", "--last", "7"],
@@ -313,6 +371,24 @@ def test_date_exclut_les_autres_fenetres(
         resultat = CliRunner().invoke(app, ["render", *bornes])
         assert resultat.exit_code == 2
         assert "`--date` couvre déjà une journée entière" in resultat.stdout
+
+
+def _boucher_la_cli_simple(monkeypatch: pytest.MonkeyPatch, app_settings: Settings) -> None:
+    """Les refus se décident avant d'ouvrir la base : seul le profil compte."""
+    monkeypatch.setattr("press_digest.cli.settings", app_settings)
+
+
+def avec_un_article_ici(base: Engine, quand: datetime) -> None:
+    """Un article arrivé avec son sujet, à une date que la CLI doit retrouver."""
+    with Session(base) as session:
+        theme_id, source_id = _identifiants(session)
+        _article(
+            session,
+            source_id,
+            "https://e.org/a",
+            quand,
+            sujet=_sujet(session, theme_id, "Sujet"),
+        )
 
 
 def test_une_journee_unique_se_dit_en_une_date(base: Engine, app_settings: Settings) -> None:

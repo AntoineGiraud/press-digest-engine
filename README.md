@@ -14,7 +14,7 @@ Conçu pour séparer strictement la **collecte déterministe** (flux RSS, datati
 - **Éditions adaptatives, et période couverte affichée** : fenêtre de 24h en semaine, 72h le lundi matin pour couvrir le week-end, déclenchement manuel à la demande. La fenêtre réellement appliquée est **enregistrée sur l'édition** (`coverage_from` / `coverage_to`) et rappelée en tête du rapport, avec le détail horaire en repli.
 - **Sorties IA structurées** : contrats JSON stricts via Pydantic (hiérarchisation de priorité 1 à 4, chiffres clés, impact cible, méthodologie d'étude, réserves sur une info non confirmée et suggestions d'angles éditoriaux).
 - **Diffusion email & archives** : envoi automatique d'un email HTML (Resend), et archivage systématique du rapport dans `<PROFILE_DIR>/data/revues-presse/<date>_<type>.html`.
-- **Récap de période à la demande** : `render --date`, `--last 7` ou `--from/--to` recompose, sans rappeler le LLM, les sujets portés par les articles arrivés sur la plage.
+- **Récap de période à la demande** : `render --date`, `--last 7` ou `--from` recompose, sans rappeler le LLM, les sujets portés par les articles arrivés sur la plage.
 - **Base de données portable** : modélisée avec `SQLModel` sur SQLite par défaut, prête pour une bascule transparente vers PostgreSQL.
 
 ---
@@ -159,6 +159,7 @@ Le HTML est stocké en base (`revues_presse.contenu_html`) et archivé dans
 uv run press-digest render                        # la journée en cours (fuseau de l'édition)
 uv run press-digest render --date 2026-12-15      # une journée précise
 uv run press-digest render --last 7               # 7 derniers jours
+uv run press-digest render --from 2026-12-12      # de cette date à aujourd'hui
 uv run press-digest render --from 2026-12-01 --to 2026-12-07   # dates incluses
 uv run press-digest render --revue-id 12          # rejoue l'édition publiée, telle quelle
 ```

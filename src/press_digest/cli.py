@@ -301,7 +301,10 @@ def render(
     ] = None,
     date_from: Annotated[
         date | None,
-        typer.Option("--from", help="Date de début incluse (AAAA-MM-JJ), avec --to."),
+        typer.Option(
+            "--from",
+            help="Date de début incluse (AAAA-MM-JJ) ; borne de fin = aujourd'hui par défaut.",
+        ),
     ] = None,
     date_to: Annotated[
         date | None,
@@ -320,8 +323,8 @@ def render(
     """Génère le HTML d'une période de veille (la dernière journée par défaut).
 
     Sans option, le récap couvre la journée en cours dans le fuseau de l'édition. Un récap de
-    semaine se demande avec `--last 7` ou `--from/--to` : il recompose les sujets déjà analysés,
-    sans rappeler le LLM, et n'enregistre rien en base.
+    semaine se demande avec `--last 7` ou `--from` (jusqu'à aujourd'hui) : il recompose les sujets
+    déjà analysés, sans rappeler le LLM, et n'enregistre rien en base.
     """
     bornes_demandees = (
         last is not None or date_cible is not None or date_from is not None or date_to is not None
@@ -352,10 +355,10 @@ def render(
             fg=typer.colors.RED,
         )
         raise typer.Exit(code=2)
-    if (date_from is None) != (date_to is None):
+    if date_to is not None and date_from is None:
         typer.secho(
-            "ERREUR — `--from` et `--to` vont ensemble : sans une des deux bornes la plage reste "
-            "ouverte.",
+            "ERREUR — `--to` sans `--from` : la borne de début resterait ouverte, "
+            "ajoute `--from` ou utilise `--last`.",
             fg=typer.colors.RED,
         )
         raise typer.Exit(code=2)
@@ -371,8 +374,12 @@ def render(
     timezone = settings.load_profile_config().edition.timezone
     try:
         periode = (
-            Periode.entre_dates(date_from, date_to, timezone)
-            if date_from is not None and date_to is not None
+            Periode.entre_dates(
+                date_from,
+                date_to if date_to is not None else jour(datetime.now(UTC), timezone),
+                timezone,
+            )
+            if date_from is not None
             else Periode.derniers_jours(1 if last is None else last, timezone)
         )
     except ValueError as exc:
