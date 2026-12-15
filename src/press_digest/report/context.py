@@ -109,6 +109,8 @@ def _a_la_une(
                 "sujet": sujet,
                 "media": next(iter(item["sources_grouped"]), ""),
                 "date": premiere[0]["date"] if premiere else "",
+                # Le filtre de rubrique du rapport s'applique aussi à la une
+                "thematique": item["thematique"],
             }
         )
     return a_la_une
@@ -199,6 +201,8 @@ def _assemble(
             "opp": opp,
             "sujet_id": opp.sujet_id,
             "sujet_titre": titres_par_sujet.get(opp.sujet_id, ""),
+            # Une opportunité se filtre par la thématique du sujet qu'elle prolonge
+            "thematique": (une_seule_fois.get(opp.sujet_id) or {}).get("thematique", ""),
         }
         for opp in opps
     ]

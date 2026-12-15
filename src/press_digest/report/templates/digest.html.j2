@@ -6,8 +6,46 @@
     <title>{{ config.edition.nom }} — {{ coverage.titre if coverage and coverage.titre else (revue.date_edition |
         fr_date_courte) }}</title>
     <style>
-        body.compact-mode .sujet-detail {
+        /* Une carte pliée ou dépliée à la main fait exception au mode global */
+        body.compact-mode .sujet-card:not(.is-open) .sujet-detail,
+        body:not(.compact-mode) .sujet-card.is-closed .sujet-detail {
             display: none;
+        }
+
+        .sujet-head {
+            cursor: pointer;
+        }
+
+        .sujet-toggle {
+            transform: rotate(90deg);
+            transition: transform .15s ease;
+        }
+
+        body.compact-mode .sujet-card:not(.is-open) .sujet-toggle,
+        body:not(.compact-mode) .sujet-card.is-closed .sujet-toggle {
+            transform: none;
+        }
+
+        .sujet-head:hover .sujet-toggle {
+            color: #475569 !important;
+        }
+
+        /* La pastille active prend la couleur de la famille qu'elle porte (`--chip`) ; `!important`
+           parce qu'elle porte le reste de son style en ligne, pour les clients mail sans CSS */
+        .chip.is-active {
+            background: var(--chip, #0f172a) !important;
+            border-color: var(--chip, #0f172a) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 0 2px rgba(15, 23, 42, .22);
+        }
+
+        .chip.is-active::before {
+            content: "✓\00a0\00a0";
+        }
+
+        .chip:not(.is-active):hover {
+            background: #e2e8f0 !important;
+            border-color: #94a3b8 !important;
         }
 
         .copy-btn:hover {
@@ -88,15 +126,16 @@
                 {% if stats.par_priorite %}
                 <div class="no-print"
                     style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #cbd5e1; font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
-                    <button type="button" data-filter-prio="all"
-                        style="cursor: pointer; border: 1px solid #0f172a; background: #0f172a; color: #ffffff; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700;">
+                    <button type="button" class="chip chip-prio" data-filter-prio="all"
+                        title="Tout réafficher"
+                        style="cursor: pointer; --chip: #0f172a; border: 1px solid #475569; background: #ffffff; color: #475569; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700;">
                         Tous ({{ stats.nb_sujets }})
                     </button>
                     {% for p, count in stats.par_priorite.items() %}
                     {% if count > 0 %}
                     {% set bg = "#dc2626" if p == 1 else ("#d97706" if p == 2 else "#475569") %}
-                    <button type="button" data-filter-prio="{{ p }}"
-                        style="cursor: pointer; border: 1px solid {{ bg }}; background: #ffffff; color: {{ bg }}; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700;">
+                    <button type="button" class="chip chip-prio" data-filter-prio="{{ p }}"
+                        style="cursor: pointer; --chip: {{ bg }}; border: 1px solid {{ bg }}; background: #ffffff; color: {{ bg }}; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700;">
                         P{{ p }} ({{ count }})
                     </button>
                     {% endif %}
@@ -120,29 +159,33 @@
                 <span style="color: #64748b; font-weight: 600;">Accès rapide :</span>
                 {% for theme_label, items in by_theme.items() %}
                 {% if items %}
-                <a href="#theme-{{ loop.index }}"
-                    style="color: {{ config.affichage.couleur_primaire }}; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px; text-decoration: none;">
+                <button type="button" class="chip" data-filter-theme="{{ theme_label }}"
+                    title="Ne garder que ce thème"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: {{ config.affichage.couleur_primaire }}; color: {{ config.affichage.couleur_primaire }}; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px;">
                     {{ theme_label }} ({{ items | length }})
-                </a>
+                </button>
                 {% endif %}
                 {% endfor %}
                 {% if opportunites %}
-                <a href="#opportunites"
-                    style="color: {{ config.affichage.couleur_accent }}; background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 2px 8px; text-decoration: none; font-weight: 600;">
+                <button type="button" class="chip" data-filter-section="opportunites"
+                    title="N'afficher que les opportunités de communication"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: {{ config.affichage.couleur_accent }}; color: {{ config.affichage.couleur_accent }}; background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 2px 8px; font-weight: 600;">
                     Opportunités ({{ opportunites | length }})
-                </a>
+                </button>
                 {% endif %}
                 {% if etudes %}
-                <a href="#etudes"
-                    style="color: {{ config.affichage.couleur_primaire }}; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px; text-decoration: none;">
+                <button type="button" class="chip" data-filter-section="etudes"
+                    title="N'afficher que la rubrique études"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: {{ config.affichage.couleur_primaire }}; color: {{ config.affichage.couleur_primaire }}; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px;">
                     Études ({{ etudes | length }})
-                </a>
+                </button>
                 {% endif %}
                 {% if veille %}
-                <a href="#veille"
-                    style="color: {{ config.affichage.couleur_primaire }}; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px; text-decoration: none;">
+                <button type="button" class="chip" data-filter-section="veille"
+                    title="N'afficher que la rubrique veille associative"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: {{ config.affichage.couleur_primaire }}; color: {{ config.affichage.couleur_primaire }}; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px;">
                     {{ config.affichage.label_veille_ecosysteme }} ({{ veille | length }})
-                </a>
+                </button>
                 {% endif %}
             </div>
 
@@ -183,19 +226,24 @@
             {% endif %}
             {%- endmacro %}
 
-            {% macro sujet_card(item, afficher_theme=false) -%}
+            {% macro sujet_card(item, section="theme") -%}
             {% set first_url = (item.sources_grouped.values() | list)[0][0].url if item.sources_grouped else "" %}
             <div id="sujet-{{ item.sujet.id }}" class="sujet-card" data-prio="{{ item.sujet.priorite }}"
+                data-theme="{{ item.thematique }}" data-section="{{ section }}"
                 style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid {{ '#dc2626' if item.sujet.priorite == 1 else ('#d97706' if item.sujet.priorite == 2 else '#cbd5e1') }}; border-radius: 6px; background: #ffffff;">
 
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
                     <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
-                        {{ prio_badge(item.sujet.priorite) }}{{ item.sujet.titre_synthese }}
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-{{ item.sujet.id }}"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button>{{ prio_badge(item.sujet.priorite) }}{{ item.sujet.titre_synthese }}
                         {% if item.statut == "nouveau_developpement" %}
                         <span
                             style="font-size: 11px; font-weight: 600; color: {{ config.affichage.couleur_accent }}; background: #ffedd5; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">Suivi</span>
                         {% endif %}
-                        {% if afficher_theme %}
+                        {% if section != "theme" %}
                         <span
                             style="font-size: 11px; font-weight: 600; color: {{ config.affichage.couleur_primaire }}; background: #eef2ff; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">{{ item.thematique }}</span>
                         {% endif %}
@@ -208,7 +256,7 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                     </button>
                 </div>
 
-                <div class="sujet-detail">
+                <div class="sujet-detail" id="sujet-detail-{{ item.sujet.id }}">
                     <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">{{ item.sujet.resume }}</p>
 
                     {% if item.sujet.methodologie %}
@@ -245,13 +293,15 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
 
             <!-- LES INFOS PRIORITAIRES DU JOUR (§ 5.1) : une annonce avec ancres, pas un résumé bis -->
             {% if a_la_une %}
-            <div style="border: 1px solid {{ config.affichage.couleur_accent }}; border-radius: 8px; padding: 12px 14px; margin: 22px 0 4px; background: #fffbeb;">
+            <div id="a-la-une" data-block="une"
+                style="border: 1px solid {{ config.affichage.couleur_accent }}; border-radius: 8px; padding: 12px 14px; margin: 22px 0 4px; background: #fffbeb;">
                 <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: {{ config.affichage.couleur_accent }}; margin-bottom: 8px;">
                     {{ config.affichage.label_a_la_une }}
                 </div>
                 <ol style="margin: 0; padding-left: 20px; font-size: 13.5px; color: #0f172a;">
                     {% for entree in a_la_une %}
-                    <li style="margin-bottom: 6px;">
+                    <li class="une-item" data-theme="{{ entree.thematique }}" data-section="une"
+                        style="margin-bottom: 6px;">
                         <a href="#sujet-{{ entree.sujet.id }}" data-une style="color: #0f172a; text-decoration: none; font-weight: 600;">
                             {{ prio_badge(entree.sujet.priorite) }}{{ entree.sujet.titre_synthese }}
                         </a>
@@ -267,7 +317,7 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
 
             <!-- PAR THÉMATIQUE -->
             {% for theme_label, items in by_theme.items() %}
-            <section class="theme-section" id="theme-{{ loop.index }}"
+            <section class="theme-section" data-block="theme" id="theme-{{ loop.index }}"
                 data-has-items="{{ 'true' if items else 'false' }}">
                 <h2
                     style="color: {{ config.affichage.couleur_primaire }}; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
@@ -287,7 +337,8 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
             {% endfor %}
 
             <!-- ÉTUDES ET CHIFFRES (§ 5.8) -->
-            <section class="theme-section" id="etudes" data-has-items="{{ 'true' if etudes else 'false' }}">
+            <section class="theme-section" data-block="rubrique" id="etudes"
+                data-has-items="{{ 'true' if etudes else 'false' }}">
                 <h2
                     style="color: {{ config.affichage.couleur_primaire }}; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
                     {{ config.affichage.label_rubrique_etudes }}
@@ -298,13 +349,14 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                 </p>
                 {% else %}
                 {% for item in etudes %}
-                {{ sujet_card(item, true) }}
+                {{ sujet_card(item, "etudes") }}
                 {% endfor %}
                 {% endif %}
             </section>
 
             <!-- VEILLE DES AUTRES ASSOCIATIONS (§ 5.10) -->
-            <section class="theme-section" id="veille" data-has-items="{{ 'true' if veille else 'false' }}">
+            <section class="theme-section" data-block="rubrique" id="veille"
+                data-has-items="{{ 'true' if veille else 'false' }}">
                 <h2
                     style="color: {{ config.affichage.couleur_primaire }}; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
                     {{ config.affichage.label_veille_ecosysteme }}
@@ -315,14 +367,14 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                 </p>
                 {% else %}
                 {% for item in veille %}
-                {{ sujet_card(item, true) }}
+                {{ sujet_card(item, "veille") }}
                 {% endfor %}
                 {% endif %}
             </section>
 
             <!-- OPPORTUNITÉS DE COMMUNICATION -->
             {% if opportunites %}
-            <section id="opportunites">
+            <section id="opportunites" data-block="opportunites">
                 <h2
                     style="color: {{ config.affichage.couleur_accent }}; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 2px solid {{ config.affichage.couleur_accent }}; padding-bottom: 6px; margin: 28px 0 14px;">
                     Opportunités de communication
@@ -333,7 +385,7 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                 "Cette semaine" else "#f1f5f9") %}
                 {% set u_fg = "#991b1b" if opp.degre_urgence == "Immédiat" else ("#1e40af" if opp.degre_urgence ==
                 "Cette semaine" else "#475569") %}
-                <div class="opp-card"
+                <div class="opp-card" data-theme="{{ entry.thematique }}" data-section="opportunites"
                     style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px;">
                     <div
                         style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
@@ -367,72 +419,162 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
 
     <script>
         (function () {
-            const buttons = document.querySelectorAll("[data-filter-prio]");
-            const cards = document.querySelectorAll(".sujet-card");
-            const sections = document.querySelectorAll(".theme-section");
+            const filterCount = document.getElementById("filter-count");
             const searchInput = document.getElementById("search-input");
             const compactBtn = document.getElementById("compact-toggle");
+            const cards = Array.from(document.querySelectorAll(".sujet-card"));
+            const oppCards = Array.from(document.querySelectorAll(".opp-card"));
+            const uneItems = Array.from(document.querySelectorAll(".une-item"));
+            const blocks = Array.from(document.querySelectorAll("[data-block]"));
+            const prioChips = Array.from(document.querySelectorAll("[data-filter-prio]"));
+            const scopeChips = Array.from(document.querySelectorAll("[data-filter-theme], [data-filter-section]"));
 
-            let activePrio = "all";
-            let searchQuery = "";
+            // Un seul périmètre actif à la fois : "theme:<libellé>" ou "section:<rubrique>"
+            const state = { prio: "all", scope: "", query: "" };
 
-            function applyFilters() {
-                const q = searchQuery.trim().toLowerCase();
-                let visibleCount = 0;
-
-                cards.forEach((card) => {
-                    const prioOk = activePrio === "all" || card.dataset.prio === activePrio;
-                    const textOk = !q || card.textContent.toLowerCase().includes(q);
-                    const show = prioOk && textOk;
-                    card.style.display = show ? "" : "none";
-                    if (show) visibleCount += 1;
-                });
-
-                const isFiltering = activePrio !== "all" || q.length > 0;
-                if (filterCount) {
-                    filterCount.textContent = isFiltering
-                        ? `${visibleCount} / ${cards.length} sujet${visibleCount > 1 ? "s" : ""} affiché${visibleCount > 1 ? "s" : ""}`
-                        : "";
-                }
-
-                sections.forEach((sec) => {
-                    if (!isFiltering) {
-                        sec.style.display = "";
-                        return;
-                    }
-                    const hasVisible = Array.from(sec.querySelectorAll(".sujet-card"))
-                        .some((c) => c.style.display !== "none");
-                    sec.style.display = hasVisible ? "" : "none";
-                });
-
-                buttons.forEach((btn) => {
-                    const isSelected = btn.dataset.filterPrio === activePrio;
-                    btn.style.opacity = isSelected ? "1" : "0.55";
-                    btn.style.boxShadow = isSelected ? "0 0 0 2px rgba(15,23,42,0.18)" : "none";
-                });
+            function chipScope(btn) {
+                return btn.dataset.filterTheme ? `theme:${btn.dataset.filterTheme}` : `section:${btn.dataset.filterSection}`;
             }
 
-            buttons.forEach((btn) => {
+            // Le libellé d'un thème peut porter un « : » : on ne découpe qu'au premier
+            function scopeAllows(el) {
+                if (!state.scope) return true;
+                const cut = state.scope.indexOf(":");
+                const kind = state.scope.slice(0, cut);
+                const value = state.scope.slice(cut + 1);
+                return kind === "theme" ? el.dataset.theme === value : el.dataset.section === value;
+            }
+
+            function applyFilters() {
+                const q = state.query.trim().toLowerCase();
+                const filtering = state.prio !== "all" || state.scope !== "" || q.length > 0;
+                let subjects = 0;
+                let opportunities = 0;
+
+                cards.forEach((card) => {
+                    const prioOk = state.prio === "all" || card.dataset.prio === state.prio;
+                    const textOk = !q || card.textContent.toLowerCase().includes(q);
+                    const show = scopeAllows(card) && prioOk && textOk;
+                    card.style.display = show ? "" : "none";
+                    if (show) subjects += 1;
+                });
+
+                oppCards.forEach((card) => {
+                    const show = scopeAllows(card);
+                    card.style.display = show ? "" : "none";
+                    if (show) opportunities += 1;
+                });
+
+                uneItems.forEach((li) => {
+                    li.style.display = scopeAllows(li) ? "" : "none";
+                });
+
+                blocks.forEach((block) => {
+                    if (!filtering) {
+                        block.style.display = "";
+                        return;
+                    }
+                    const items = Array.from(block.querySelectorAll(".sujet-card, .opp-card, .une-item"));
+                    block.style.display = items.some((el) => el.style.display !== "none") ? "" : "none";
+                });
+
+                if (filterCount) {
+                    if (!filtering) {
+                        filterCount.textContent = "";
+                    } else {
+                        // Le périmètre « Opportunités » compte des opportunités, pas des sujets
+                        const onOpps = state.scope === "section:opportunites";
+                        const n = onOpps ? opportunities : subjects;
+                        const total = onOpps ? oppCards.length : cards.length;
+                        const word = onOpps
+                            ? (n > 1 ? "opportunités affichées" : "opportunité affichée")
+                            : (n > 1 ? "sujets affichés" : "sujet affiché");
+                        filterCount.textContent = `${n} / ${total} ${word}`;
+                    }
+                }
+
+                prioChips.forEach((btn) => btn.classList.toggle("is-active", btn.dataset.filterPrio === state.prio));
+                scopeChips.forEach((btn) => btn.classList.toggle("is-active", chipScope(btn) === state.scope));
+            }
+
+            function resetFilters() {
+                state.prio = "all";
+                state.scope = "";
+                state.query = "";
+                if (searchInput) searchInput.value = "";
+                applyFilters();
+            }
+
+            prioChips.forEach((btn) => {
                 btn.addEventListener("click", () => {
-                    const prio = btn.dataset.filterPrio;
-                    activePrio = prio === activePrio && prio !== "all" ? "all" : prio;
+                    if (btn.dataset.filterPrio === "all") {
+                        resetFilters();
+                        return;
+                    }
+                    state.prio = state.prio === btn.dataset.filterPrio ? "all" : btn.dataset.filterPrio;
+                    applyFilters();
+                });
+            });
+
+            scopeChips.forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const scope = chipScope(btn);
+                    state.scope = state.scope === scope ? "" : scope;
                     applyFilters();
                 });
             });
 
             if (searchInput) {
                 searchInput.addEventListener("input", (e) => {
-                    searchQuery = e.target.value;
+                    state.query = e.target.value;
                     applyFilters();
                 });
             }
 
+            function setCard(card, open) {
+                card.classList.toggle("is-open", open);
+                card.classList.toggle("is-closed", !open);
+                const toggle = card.querySelector(".sujet-toggle");
+                if (toggle) toggle.setAttribute("aria-expanded", String(open));
+            }
+
+            function isCardOpen(card) {
+                if (card.classList.contains("is-open")) return true;
+                if (card.classList.contains("is-closed")) return false;
+                return !document.body.classList.contains("compact-mode");
+            }
+
+            document.querySelectorAll(".sujet-head").forEach((head) => {
+                head.addEventListener("click", (event) => {
+                    if (event.target.closest(".copy-btn")) return;
+                    const card = head.closest(".sujet-card");
+                    setCard(card, !isCardOpen(card));
+                });
+            });
+
+            // Un saut vers un sujet doit le montrer en entier, sinon on ne tombe que sur son titre
+            document.querySelectorAll('a[href^="#sujet-"]').forEach((link) => {
+                link.addEventListener("click", () => {
+                    const card = document.getElementById(link.getAttribute("href").slice(1));
+                    if (card && card.classList.contains("sujet-card")) setCard(card, true);
+                });
+            });
+
             if (compactBtn) {
                 compactBtn.addEventListener("click", () => {
                     const compact = document.body.classList.toggle("compact-mode");
+                    // « Tout plier / tout rouvrir » efface les exceptions prises carte par carte
+                    cards.forEach((card) => {
+                        card.classList.remove("is-open", "is-closed");
+                        const toggle = card.querySelector(".sujet-toggle");
+                        if (toggle) toggle.setAttribute("aria-expanded", String(!compact));
+                    });
                     compactBtn.textContent = compact ? "Vue détaillée" : "Vue compacte";
                 });
             }
+
+            // « Tous » est l'état de départ : sans cet appel, aucune pastille ne se montre sélectionnée
+            applyFilters();
 
             document.querySelectorAll(".copy-btn").forEach((btn) => {
                 btn.addEventListener("click", async () => {
