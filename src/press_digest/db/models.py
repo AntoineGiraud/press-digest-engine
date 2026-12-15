@@ -80,8 +80,12 @@ class RevuePresse(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     date_edition: date = Field(index=True)
-    type_edition: str = "quotidienne"  # quotidienne | lundi_weekend | manuelle
-    # Période réellement couverte par l'édition, bornée à chaque passe d'analyse.
+    # Borne de fin d'une période rendue : `None` sur une journée. Une ligne = une période rendue,
+    # la recomposer à l'identique écrase cette ligne.
+    date_fin: date | None = None
+    type_edition: str = "quotidienne"  # quotidienne (journée) | periode (plage) | manuelle
+    # Fenêtre réellement appliquée par la passe d'analyse : trace de la passe, plus la portée du
+    # document (celle-ci se lit dans `date_edition` / `date_fin`).
     coverage_from: datetime | None = None
     coverage_to: datetime | None = None
     contenu_html: str = ""

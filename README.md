@@ -11,10 +11,12 @@ Conçu pour séparer strictement la **collecte déterministe** (flux RSS, datati
 - **Architecture découplée (Moteur / Profil)** : le code Python ne contient aucune règle métier en dur. Les thématiques, sources, libellés d'affichage et prompts éditoriaux sont chargés dynamiquement depuis un dossier externe (`PROFILE_DIR`).
 - **Collecte déterministe & respect des paywalls** : agrégation de flux RSS (`feedparser`) et extraction propre des extraits publics (`trafilatura`), sans aucun contournement de paywall ni contournement d'anti-bot. `check-profile --sonder-flux` retrouve les flux RSS qui existent mais ne sont pas déclarés ; les sources réellement muettes sont **comptées et nommées**, pas silencieusement ignorées.
 - **Mémoire et déduplication sur 7 jours** : regroupement des articles traitant d'un même événement en un sujet unique et distinction entre une information *nouvelle* et un *nouveau développement* sur un dossier suivi.
-- **Éditions adaptatives, et période couverte affichée** : fenêtre de 24h en semaine, 72h le lundi matin pour couvrir le week-end, déclenchement manuel à la demande. La fenêtre réellement appliquée est **enregistrée sur l'édition** (`coverage_from` / `coverage_to`) et rappelée en tête du rapport, avec le détail horaire en repli.
+- **Un document, une journée ou une plage de jours** : `run-daily` couvre la journée en cours, et samedi →
+  lundi le lundi pour ramasser le week-end (`edition.jours_edition`, `edition.jours_edition_lundi`). Aucune
+  fenêtre d'heures nulle part : tout se compte en jours calendaires du fuseau de l'édition.
 - **Sorties IA structurées** : contrats JSON stricts via Pydantic (hiérarchisation de priorité 1 à 4, chiffres clés, impact cible, méthodologie d'étude, réserves sur une info non confirmée et suggestions d'angles éditoriaux).
-- **Diffusion email & archives** : envoi automatique d'un email HTML (Resend), et archivage systématique du rapport dans `<PROFILE_DIR>/data/revues-presse/<date>_<type>.html`.
-- **Récap de période à la demande** : `render --date`, `--last 7` ou `--from` recompose, sans rappeler le LLM, les sujets portés par les articles arrivés sur la plage.
+- **Diffusion email & archives** : envoi automatique d'un email HTML (Resend), et archivage systématique du document dans `<PROFILE_DIR>/data/revues-presse/recap_<dates>.html`.
+- **Une période recomposable à volonté** : `render --date`, `--last 7` ou `--from/--to` assemble, sans rappeler le LLM, les sujets portés par les articles **publiés** sur la plage, et réécrit la ligne de cette période.
 - **Base de données portable** : modélisée avec `SQLModel` sur SQLite par défaut, prête pour une bascule transparente vers PostgreSQL.
 
 ---
@@ -26,13 +28,13 @@ press-digest-engine/            # Moteur générique (public)
 ├── profiles/
 │   └── example_famille/        # Profil d'exemple (thématiques Famille & Société)
 ├── src/press_digest/
-│   ├── config.py               # Chargement .env + PROFILE_DIR, fenêtre de l'édition
-│   ├── period.py               # La période couverte : jours calendaires ou fenêtre glissante
+│   ├── config.py               # Chargement .env + PROFILE_DIR, réglages de l'édition
+│   ├── period.py               # La période d'un document : jours calendaires du fuseau du profil
 │   ├── cli.py                  # Commandes CLI (check-profile, seed, collect, analyze, render, run-daily)
-│   ├── db/                     # Modèles SQLModel, moteur DB et seed idempotent
+│   ├── db/                     # Modèles SQLModel, moteur DB, ligne d'une période, seed idempotent
 │   ├── collectors/             # Collecte RSS et extraction de texte public
 │   ├── ai/                     # Schémas Pydantic, pipeline LLM et squelettes de prompts
-│   ├── report/                 # Contexte du rapport (édition ou période), gabarit HTML, archivage
+│   ├── report/                 # Contexte du document (une période), gabarit HTML, archivage
 │   └── delivery/               # Envoi email (Resend)
 └── tests/                      # Tests unitaires (SQLite en mémoire)
 ```
@@ -113,30 +115,23 @@ Actions manuelles :
 uv run press-digest check-profile            # valide les YAML et exige des prompts non vides
 uv run press-digest check-profile --sonder-flux   # sonde les sources muettes (lecture seule)
 uv run press-digest seed                     # synchronise le profil (et --demo pour une revue)
-uv run press-digest collect                  # 24 h (72 h le lundi), fenêtre appliquée affichée
+uv run press-digest collect                  # la journée en cours (3 jours le lundi)
 uv run press-digest collect --last 5         # rattrape 5 jours calendaires
 uv run press-digest collect --from 2026-12-01  # rattrape depuis cette date incluse
 uv run press-digest analyze                  # analyse les lots en attente
 uv run press-digest analyze --rejouer-erreurs    # renvoie au LLM les lots restés en échec
-uv run press-digest render                   # récap du jour ; voir « Récap de période » ci-dessous
+uv run press-digest render                   # le document du jour ; voir « Une période rendue » ci-dessous
 ```
 
 ---
 
-## Ce que couvre une édition
+## Ce que couvre un document
 
-Chaque revue porte la fenêtre réellement traitée, et plus seulement sa date de publication :
-
-- la **fenêtre de collecte** vient du profil (`edition.fenetre_heures` : `fenetre_semaine_heures`,
-  72 h le lundi) ; `collect --last/--from` la remplace par des jours calendaires ;
-- `run-daily` l'enregistre sur l'édition (`revues_presse.coverage_from` / `coverage_to`) ; plusieurs
-  passes dans la même journée **élargissent** la période au lieu de l'écraser. Un `analyze` seul, qui
-  ne connaît pas la collecte, la prend sur `min(date_collecte)` des articles qu'il traite ;
-- le document, lui, n'annonce que sa date (`Édition du 12 déc. 2026`, « · couvre le week-end » le
-  lundi) : la fenêtre vécue se lit dans la ligne de sortie CLI ;
+- **une période rendue = une ligne `revues_presse`** (`date_edition`, `date_fin` `NULL` sur une journée) :
+  la recomposer l'écrase ;
 - les compteurs de la ligne de synthèse sont **bornés sur cette période** ;
-- les sujets sont classés **par priorité (P1 → P4)** dans l'édition comme dans le récap de période,
-  à priorité égale l'ordre d'enregistrement en base est conservé ;
+- les sujets sont classés **par priorité (P1 → P4)**, à priorité égale l'ordre d'enregistrement en base
+  est conservé ;
 - le volume suit les sources du profil : `run-daily --max-articles N` plafonne l'analyse en gardant
   les parutions les plus récentes (un gros flux quotidien en amène ~25 à lui seul) ;
 - **un sujet ne se raconte qu'une fois** : une étude (`type_rubrique: etude`) et une prise de position
@@ -144,16 +139,17 @@ Chaque revue porte la fenêtre réellement traitée, et plus seulement sa date d
   propres, « Études et chiffres à retenir » et le libellé `label_veille_ecosysteme` du profil ;
 - la une annonce les sujets P1 puis P2, dans la limite de `edition.a_la_une_max`, avec une ancre vers
   leur fiche complète : sélection d'affichage, pas une décision du modèle ;
-- une passe lancée avec une fenêtre (`run-daily`) n'analyse **que les parutions de cette fenêtre** : un
+- une passe lancée avec une période (`run-daily`) n'analyse **que les parutions de cette période** : un
   rattrapage ancien reste en base, la CLI le compte et renvoie à `analyze` seul. Les lots suivent
   l'ordre des parutions, pour que les reprises d'un même événement partent dans le même appel.
 
-Le HTML est stocké en base (`revues_presse.contenu_html`) et archivé dans
-`<PROFILE_DIR>/data/revues-presse/<date_edition>_<type_edition>.html`.
+Le HTML est stocké sur la ligne de la période (`revues_presse.contenu_html`) et archivé dans
+`<PROFILE_DIR>/data/revues-presse/recap_<dates>.html`. `coverage_from` / `coverage_to` restent la trace
+de la passe vécue, plus la portée du document.
 
 ---
 
-## Récap de période
+## Une période rendue
 
 ```bash
 uv run press-digest render                        # la journée en cours (fuseau de l'édition)
@@ -161,20 +157,16 @@ uv run press-digest render --date 2026-12-15      # une journée précise
 uv run press-digest render --last 7               # 7 derniers jours
 uv run press-digest render --from 2026-12-12      # de cette date à aujourd'hui
 uv run press-digest render --from 2026-12-01 --to 2026-12-07   # dates incluses
-uv run press-digest render --revue-id 12          # rejoue l'édition publiée, telle quelle
+uv run press-digest render --from 2026-12-01 --sur collecte    # l'axe « ce que la passe a vu »
 ```
 
-Le récap **recompose ce qui a déjà été analysé** : sujets portés par un article arrivé (`date_collecte`)
-dans la plage, articles listés et compteurs bornés dessus. Aucun appel LLM, rien écrit en base — le HTML
-et son archive `recap_<from>_au_<to>.html` sont les seuls artefacts. Plage vide : rien n'est écrit,
-code de sortie 1.
+Le document est daté sur la **parution** des articles (`--sur publication`, défaut — § 7 du cahier) :
+cartes, liste d'articles et compteurs suivent `date_publication` ; `--sur collecte` bascule sur l'arrivée
+en base, pour un rattrapage. Le rendu repart de la base sans appeler le LLM et **écrase** la ligne et
+l'archive de sa période : un article récupéré depuis, ou un nouveau gabarit, entrent dans le document.
 
-`collect` et `render` parlent la même grammaire (`--last` / `--from`, même fuseau), mais ne filtrent pas
-sur la même date : la collecte regarde `date_publication`, le récap `date_collecte`. Un article
-rattrapé aujourd'hui entre donc dans le récap d'aujourd'hui.
-
-`--revue-id` reste le seul mode fidèle à une édition **telle qu'envoyée** : les résumés `Sujet` sont
-réécrits à chaque passe, donc recomposer une semaine ne rend pas le texte publié ce jour-là.
+Plage sans aucun article publié : rien n'est écrit, code de sortie 1. Plage dont les articles dorment en
+`brut` : elle n'est pas vide, la CLI le nomme et `analyze` la remplit.
 
 ---
 

@@ -1,10 +1,9 @@
-"""La période couverte par une passe : une grammaire de fenêtre commune à collecte et rendu."""
+"""La période d'un document : des jours calendaires dans le fuseau de l'édition."""
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from press_digest.config import EditionConfig
 from press_digest.db.models import as_utc
 
 
@@ -56,13 +55,6 @@ class Periode:
         )
 
     @classmethod
-    def fenetre_edition(cls, edition: EditionConfig, now: datetime | None = None) -> "Periode":
-        """La fenêtre glissante de l'édition : 24 h, 72 h le lundi — pas des jours calendaires."""
-        current = now or datetime.now(UTC)
-        heures = edition.fenetre_heures(current)
-        return cls(start=current - timedelta(hours=heures), end=current, timezone=edition.timezone)
-
-    @classmethod
     def entre_dates(cls, debut: date, fin: date, timezone: str) -> "Periode":
         """Dates inclusives : `fin` court jusqu'à la dernière seconde de sa journée locale."""
         if fin < debut:
@@ -78,9 +70,11 @@ class Periode:
         return (jour(self.end, self.timezone) - jour(self.start, self.timezone)).days + 1
 
     @property
-    def heures(self) -> int:
-        """Heures réellement couvertes : une édition de 72 h ne se dit pas « 3 jours »."""
-        return round((as_utc(self.end) - as_utc(self.start)).total_seconds() / 3600)
+    def borne_calendaire(self) -> tuple[date, date | None]:
+        """La clé du document : `(jour, None)` sur une journée, `(début, fin)` sur une plage."""
+        debut = jour(self.start, self.timezone)
+        fin = jour(self.end, self.timezone)
+        return debut, None if fin == debut else fin
 
     def contient(self, value: datetime | None) -> bool:
         if value is None:

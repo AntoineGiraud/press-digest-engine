@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
@@ -206,14 +206,8 @@ def seed_demo_data(target_engine: Engine | None = None) -> int | None:
                 )
             )
 
-        # Fenêtre volontairement de 72h (scénario du lundi) pour visualiser la période couverte
-        now = datetime.now(UTC)
-        revue = RevuePresse(
-            date_edition=date.today(),
-            type_edition="manuelle",
-            coverage_from=now - timedelta(hours=72),
-            coverage_to=now,
-        )
+        # La ligne de la journée de démo : `render` la retrouve et l'écrase avec son document
+        revue = RevuePresse(date_edition=date.today())
         session.add(revue)
         session.flush()
         assert revue.id is not None

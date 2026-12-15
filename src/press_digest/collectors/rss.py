@@ -24,10 +24,6 @@ class CollectionReport:
     entree_la_plus_ancienne: datetime | None = None
     failed_sources: tuple[str, ...] = field(default_factory=tuple)
 
-    @property
-    def fenetre_heures(self) -> int:
-        return round((self.window_end - self.window_start).total_seconds() / 3600)
-
 
 def parse_entry_date(entry: feedparser.FeedParserDict) -> datetime | None:
     parsed = entry.get("published_parsed") or entry.get("updated_parsed")

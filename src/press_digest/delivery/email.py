@@ -9,14 +9,15 @@ from sqlmodel import Session
 from press_digest.config import ProfileConfig, Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import RevuePresse
+from press_digest.report.dates import fr_intervalle
 
 
 def email_subject(revue: RevuePresse, profile_cfg: ProfileConfig) -> str:
-    """Sujet d'email daté, avec le signal week-end pour l'édition du lundi."""
-    subject = f"{profile_cfg.edition.nom} — {revue.date_edition.strftime('%d/%m/%Y')}"
-    if revue.type_edition == "lundi_weekend":
-        subject += " · couvre le week-end"
-    return subject
+    """Sujet d'email daté comme le document : une journée ou la plage qu'elle couvre."""
+    return (
+        f"{profile_cfg.edition.nom} — "
+        f"{fr_intervalle(revue.date_edition, revue.date_fin or revue.date_edition)}"
+    )
 
 
 def send_revue_email(

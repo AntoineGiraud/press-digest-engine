@@ -40,6 +40,8 @@ from press_digest.db.models import (
     Thematique,
     as_utc,
 )
+from press_digest.db.revues import ligne_de_periode, nouvelle_ligne_de_periode
+from press_digest.period import Periode
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "digest_system.j2"
 
@@ -460,8 +462,8 @@ def run_analysis(
         if not raw_articles:
             return AnalysisReport(revue_id=None, hors_fenetre=hors_fenetre)
 
-        # `analyze` seul ne connaît pas la fenêtre de collecte : la période couverte est celle des
-        # articles retenus, sinon un rattrapage de 5 jours s'annoncerait « fenêtre 24 h ».
+        # `analyze` seul ne connaît pas la collecte : la trace de passe part des articles retenus,
+        # sinon un rattrapage de 5 jours s'annoncerait couvert par la seule journée en cours.
         if start is None:
             start = min(as_utc(a.date_collecte) for a in raw_articles)
 
@@ -477,16 +479,16 @@ def run_analysis(
         }
         system_prompt = _build_system_prompt(cfg)
 
-        # Réutiliser la revue du jour si elle existe déjà, sinon la créer
-        revue = session.exec(
-            select(RevuePresse).where(RevuePresse.date_edition == date.today())
-        ).first()
+        # Une ligne par période : celle que la collecte a couverte, la journée en cours sinon
+        analyse = (
+            Periode(start, end, profile_cfg.edition.timezone)
+            if window_start is not None
+            else Periode.derniers_jours(1, profile_cfg.edition.timezone, end)
+        )
+        revue = ligne_de_periode(session, analyse)
         revue_creee = revue is None
         if revue is None:
-            type_edition = "lundi_weekend" if date.today().weekday() == 0 else "quotidienne"
-            revue = RevuePresse(date_edition=date.today(), type_edition=type_edition)
-            session.add(revue)
-            session.flush()
+            revue = nouvelle_ligne_de_periode(session, analyse)
         assert revue.id is not None
 
         # Une passe de plus dans la journée élargit la période couverte, ne la réécrit pas

@@ -88,7 +88,6 @@
                     {% if coverage and coverage.synthese %} {{ coverage.synthese}}{% endif %}
                     {% else %}
                     Édition du {{revue.date_edition | fr_date_courte }}
-                    {% if revue.type_edition == "lundi_weekend" %} · couvre le week-end{% endif %}
                     {% endif %}
                 </span>
             </h1>

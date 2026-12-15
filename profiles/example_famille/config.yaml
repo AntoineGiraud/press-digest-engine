@@ -2,8 +2,8 @@ edition:
   nom: "Revue de presse Famille & Société"
   langue: "fr"
   timezone: "Europe/Paris"
-  fenetre_semaine_heures: 24
-  fenetre_lundi_heures: 72
+  jours_edition: 1
+  jours_edition_lundi: 3
   memoire_dedup_jours: 7
   a_la_une_max: 4
 

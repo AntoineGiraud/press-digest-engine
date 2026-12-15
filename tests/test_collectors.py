@@ -57,7 +57,6 @@ def test_la_collecte_restitue_sa_fenetre_appliquee(
         extract_full_text=False,
     )
 
-    assert report.fenetre_heures == 24
     # La basse vient de l'appelant, le haut de l'instant du collecteur : microsecondes d'écart
     delta = report.window_end - report.window_start
     assert timedelta(hours=24) <= delta <= timedelta(hours=24, seconds=5)

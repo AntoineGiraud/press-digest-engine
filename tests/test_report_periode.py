@@ -1,4 +1,4 @@
-"""Le récap de période : ce qui est arrivé entre deux dates, recomposé sans LLM et sans écriture."""
+"""Le document d'une période : ce qui a été publié entre deux dates, recomposé sans LLM."""
 
 import re
 from datetime import UTC, date, datetime, time, timedelta
@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from press_digest.cli import app
 from press_digest.config import Settings
 from press_digest.db.models import (
+    STATUT_BRUT,
     STATUT_ERREUR,
     STATUT_NON_CLASSE,
     RawArticle,
@@ -27,7 +28,6 @@ from press_digest.report.dates import fr_intervalle, nom_fichier_periode
 from press_digest.report.render import (
     archive_periode_html,
     render_periode_html,
-    render_revue_html,
 )
 from press_digest.report.summary import periode_summary
 
@@ -35,6 +35,9 @@ from press_digest.report.summary import periode_summary
 PERIODE = Periode.entre_dates(date(2026, 12, 1), date(2026, 12, 7), "Europe/Paris")
 DEDANS = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 DEHORS = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+# Un rattrapage : la parution est dans la plage, l'arrivée après (et l'inverse pour son miroir)
+PUBLIE_DEDANS = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
+COLLECTE_DEHORS = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 
 
 def flat(html: str) -> str:
@@ -88,7 +91,98 @@ def _article(
     session.commit()
 
 
-def test_cartes_listent_seulement_les_articles_arrives_dans_la_plage(
+def _article_dive(
+    session: Session,
+    source_id: int,
+    url: str,
+    *,
+    publie: datetime,
+    collecte: datetime,
+    sujet: Sujet | None = None,
+) -> None:
+    """Un article dont les deux dates ne tombent pas du même côté de la plage."""
+    session.add(
+        RawArticle(
+            source_id=source_id,
+            sujet_id=sujet.id if sujet else None,
+            url=url,
+            titre=f"Article {url.rsplit('/', 1)[-1]}",
+            date_publication=publie,
+            date_collecte=collecte,
+            statut_traitement="filtre",
+        )
+    )
+    session.commit()
+
+
+def test_l_axe_par_le_defaut_adopte_le_rattrape_publie_dans_la_plage(
+    base: Engine, app_settings: Settings
+) -> None:
+    """Un papier publié dans la plage mais récupéré après y a sa place ; un vieux papier récupéré
+    dans la plage n'y a pas sa place (§ 4.B : rien d'ancien comme actualité du jour)."""
+    with Session(base) as session:
+        theme_id, source_id = _identifiants(session)
+        rattrape = _sujet(session, theme_id, "Sujet rattrape")
+        _article_dive(
+            session,
+            source_id,
+            "https://e.org/publie-dedans",
+            publie=PUBLIE_DEDANS,
+            collecte=COLLECTE_DEHORS,
+            sujet=rattrape,
+        )
+        vieux = _sujet(session, theme_id, "Sujet vieux papier")
+        _article_dive(
+            session,
+            source_id,
+            "https://e.org/publie-dehors",
+            publie=DEHORS,
+            collecte=DEDANS,
+            sujet=vieux,
+        )
+
+    bilan, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
+    texte = flat(html)
+
+    assert "Sujet rattrape" in texte and "Article publie-dedans" in texte
+    assert "Sujet vieux papier" not in texte and "Article publie-dehors" not in texte
+    assert (bilan.nb_articles, bilan.nb_sujets) == (1, 1)
+
+
+def test_l_axe_collecte_raconte_ce_que_la_passe_a_vu(base: Engine, app_settings: Settings) -> None:
+    """`--sur collecte` bascule les deux cartes et l'en-tête le dit."""
+    with Session(base) as session:
+        theme_id, source_id = _identifiants(session)
+        rattrape = _sujet(session, theme_id, "Sujet rattrape")
+        _article_dive(
+            session,
+            source_id,
+            "https://e.org/publie-dedans",
+            publie=PUBLIE_DEDANS,
+            collecte=COLLECTE_DEHORS,
+            sujet=rattrape,
+        )
+        vieux = _sujet(session, theme_id, "Sujet vieux papier")
+        _article_dive(
+            session,
+            source_id,
+            "https://e.org/publie-dehors",
+            publie=DEHORS,
+            collecte=DEDANS,
+            sujet=vieux,
+        )
+
+    _, html = render_periode_html(
+        PERIODE, target_engine=base, app_settings=app_settings, axe="collecte"
+    )
+    texte = flat(html)
+
+    assert "Sujet vieux papier" in texte and "Article publie-dehors" in texte
+    assert "Sujet rattrape" not in texte
+    assert "du 1er au 7 déc. 2026 → 7 j · dates de collecte" in texte
+
+
+def test_cartes_listent_seulement_les_articles_publies_dans_la_plage(
     base: Engine, app_settings: Settings
 ) -> None:
     """Un sujet suivi depuis un mois ne doit pas ressortir ses articles d'avant."""
@@ -110,7 +204,7 @@ def test_cartes_listent_seulement_les_articles_arrives_dans_la_plage(
 def test_suit_un_sujet_jamais_publie_mais_porte_par_un_article_de_la_plage(
     base: Engine, app_settings: Settings
 ) -> None:
-    """Le récap part des articles arrivés, pas des liens déjà publiés dans une édition."""
+    """Le récap part des articles de la plage, pas des liens déjà publiés dans une édition."""
     with Session(base) as session:
         theme_id, source_id = _identifiants(session)
         jamais_publie = _sujet(session, theme_id, "Sujet sans revue")
@@ -166,9 +260,10 @@ def test_compteurs_sur_la_periode_selectionnee(base: Engine, app_settings: Setti
     assert "/ 6 articles retenus" not in texte
 
 
-def test_le_recap_n_ecrit_rien_en_base_et_s_archive_sous_sa_plage(
+def test_le_recap_enregistre_sa_ligne_et_s_archive_sous_sa_plage(
     base: Engine, app_settings: Settings, tmp_path: Path
 ) -> None:
+    """Une plage est sa propre ligne : les journées déjà en base restent intactes."""
     with Session(base) as session:
         theme_id, source_id = _identifiants(session)
         _article(
@@ -185,9 +280,59 @@ def test_le_recap_n_ecrit_rien_en_base_et_s_archive_sous_sa_plage(
     assert path.read_text(encoding="utf-8") == html
 
     with Session(base) as session:
-        assert [r.contenu_html for r in session.exec(select(RevuePresse)).all()] == ["intact"]
+        lignes = session.exec(select(RevuePresse)).all()
+        par_date = {(r.date_edition, r.date_fin): r.contenu_html for r in lignes}
+    assert par_date[(date(2026, 12, 3), None)] == "intact"
+    assert par_date[(date(2026, 12, 1), date(2026, 12, 7))] == html
     assert bilan.nb_articles == 1
     assert bilan.nb_sujets == 1
+
+
+def test_rendre_deux_fois_la_meme_journee_ecrase_la_ligne(
+    base: Engine, app_settings: Settings
+) -> None:
+    """1 période = 1 ligne : un nouveau design ou un article récupéré remplacent le document."""
+    un_jour = Periode.entre_dates(date(2026, 12, 3), date(2026, 12, 3), "Europe/Paris")
+    with Session(base) as session:
+        theme_id, source_id = _identifiants(session)
+        _article(
+            session, source_id, "https://e.org/a", DEDANS, sujet=_sujet(session, theme_id, "Sujet")
+        )
+
+    _, premier_html = render_periode_html(un_jour, target_engine=base, app_settings=app_settings)
+    with Session(base) as session:
+        theme_id, source_id = _identifiants(session)
+        _article(
+            session,
+            source_id,
+            "https://e.org/b",
+            DEDANS,
+            sujet=_sujet(session, theme_id, "Sujet recupere plus tard"),
+        )
+
+    bilan, html = render_periode_html(un_jour, target_engine=base, app_settings=app_settings)
+
+    with Session(base) as session:
+        lignes = session.exec(
+            select(RevuePresse).where(RevuePresse.date_edition == date(2026, 12, 3))
+        ).all()
+
+    assert len(lignes) == 1
+    assert lignes[0].contenu_html == html != premier_html
+    assert "Sujet recupere plus tard" in flat(html)
+    assert lignes[0].type_edition == "quotidienne" and lignes[0].date_fin is None
+    assert bilan.nb_sujets == 2
+
+
+def test_une_plage_sans_article_ecrit_aucune_ligne(base: Engine, app_settings: Settings) -> None:
+    """Rien de rendable : aucune ligne créée, aucun document écrasé."""
+    vide = Periode.entre_dates(date(2020, 1, 1), date(2020, 1, 5), "Europe/Paris")
+
+    bilan, _ = render_periode_html(vide, target_engine=base, app_settings=app_settings)
+
+    with Session(base) as session:
+        assert session.exec(select(RevuePresse)).all() == []
+    assert bilan.nb_articles == 0
 
 
 def test_le_recap_signale_les_articles_non_analyses(base: Engine, app_settings: Settings) -> None:
@@ -198,37 +343,31 @@ def test_le_recap_signale_les_articles_non_analyses(base: Engine, app_settings: 
         )
         _article(session, source_id, "https://e.org/b", DEDANS, statut=STATUT_ERREUR)
         _article(session, source_id, "https://e.org/c", DEDANS, statut=STATUT_NON_CLASSE)
+        # publié sur la plage et jamais passé par l'IA : il manque au lecteur autant qu'un lot perdu
+        _article(session, source_id, "https://e.org/brut", DEDANS, statut=STATUT_BRUT)
         # hors plage : il ne doit pas alourdir l'avertissement
         _article(session, source_id, "https://e.org/d", DEHORS, statut=STATUT_ERREUR)
 
-    _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
+    bilan, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
+    texte = flat(html)
 
-    assert "2 article(s) de la période n'ont pas été analysés" in flat(html)
+    assert "3 article(s) de la période n'ont pas été analysés" in texte
+    # une seule commande couvre les trois cas : `analyze` seul reprend déjà les `brut`
+    assert "relancer avec `press-digest analyze --rejouer-erreurs --rejouer-non-classes`" in texte
+    assert bilan.nb_non_analyses == 3
 
 
-def test_les_sujets_sortent_par_priorite_en_période_comme_en_édition(
-    base: Engine, app_settings: Settings
-) -> None:
+def test_les_sujets_sortent_par_priorite(base: Engine, app_settings: Settings) -> None:
     with Session(base) as session:
         theme_id, source_id = _identifiants(session)
-        revue = RevuePresse(date_edition=date(2026, 12, 3))
-        session.add(revue)
-        session.flush()
-        assert revue.id is not None
         for titre, priorite in (("Sujet P3", 3), ("Sujet P1", 1), ("Sujet P2", 2)):
             sujet = _sujet(session, theme_id, titre, priorite)
             _article(session, source_id, f"https://e.org/{priorite}", DEDANS, sujet=sujet)
-            assert sujet.id is not None
-            session.add(RevueSujet(revue_id=revue.id, sujet_id=sujet.id))
         session.commit()
-        revue_id = revue.id
 
     _, recap = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
-    _, edition = render_revue_html(revue_id=revue_id, target_engine=base, app_settings=app_settings)
-
-    for html in (recap, edition):
-        texte = flat(html)
-        assert texte.index("Sujet P1") < texte.index("Sujet P2") < texte.index("Sujet P3")
+    texte = flat(recap)
+    assert texte.index("Sujet P1") < texte.index("Sujet P2") < texte.index("Sujet P3")
 
 
 def test_les_plages_se_disent_en_francais_sans_dependre_de_la_locale() -> None:
@@ -247,7 +386,6 @@ def _boucher_la_cli(
     monkeypatch.setattr("press_digest.cli.settings", app_settings)
     monkeypatch.setattr("press_digest.report.render.default_engine", in_memory_engine)
     monkeypatch.setattr("press_digest.report.summary.default_engine", in_memory_engine)
-    monkeypatch.setattr("press_digest.report.summary.settings", app_settings)
 
 
 def test_plage_sans_article_ne_produit_aucun_fichier(
@@ -272,8 +410,9 @@ def test_plage_sans_article_ne_produit_aucun_fichier(
 
     assert resultat.exit_code == 1
     assert not sortie.exists()
-    assert "aucun article arrivé du 1er au 5 janv. 2020" in resultat.stdout
-    assert "Revue #1 du 03/12/2026" in resultat.stdout
+    assert "aucun article publié du 1er au 5 janv. 2020" in resultat.stdout
+    assert "Dernière période rendue : le 3 déc. 2026" in resultat.stdout
+    assert "`press-digest render --date 2026-12-03`" in resultat.stdout
 
 
 def test_date_unique_rend_une_journee_sans_plage(
@@ -299,7 +438,7 @@ def test_date_unique_rend_une_journee_sans_plage(
     )
 
     assert resultat.exit_code == 0, resultat.stdout
-    assert "Le 3 déc. 2026 : 1 article(s) arrivé(s), 1 sujet(s) retenu(s)." in resultat.stdout
+    assert "Le 3 déc. 2026 : 1 article(s) publié(s), 1 sujet(s) retenu(s)." in resultat.stdout
     assert "le 3 déc. 2026" in flat(sortie.read_text(encoding="utf-8"))
 
 
@@ -331,7 +470,7 @@ def test_from_sans_to_couvre_jusqua_aujourdhui(
     )
 
     assert resultat.exit_code == 0, resultat.stdout
-    assert "1 article(s) arrivé(s), 1 sujet(s) retenu(s)" in resultat.stdout
+    assert "1 article(s) publié(s), 1 sujet(s) retenu(s)" in resultat.stdout
 
 
 def test_from_en_avenir_refuse_car_la_fin_vaut_aujourdhui(
@@ -379,7 +518,7 @@ def _boucher_la_cli_simple(monkeypatch: pytest.MonkeyPatch, app_settings: Settin
 
 
 def avec_un_article_ici(base: Engine, quand: datetime) -> None:
-    """Un article arrivé avec son sujet, à une date que la CLI doit retrouver."""
+    """Un article publié avec son sujet, à une date que la CLI doit retrouver."""
     with Session(base) as session:
         theme_id, source_id = _identifiants(session)
         _article(
@@ -410,5 +549,44 @@ def test_une_journee_unique_se_dit_en_une_date(base: Engine, app_settings: Setti
     assert "03/12/2026" not in texte
     assert "7 j" not in texte
     assert periode_summary(un_jour, bilan) == (
+        "Le 3 déc. 2026 : 1 article(s) publié(s), 1 sujet(s) retenu(s)."
+    )
+    assert periode_summary(un_jour, bilan, axe="collecte") == (
         "Le 3 déc. 2026 : 1 article(s) arrivé(s), 1 sujet(s) retenu(s)."
     )
+
+
+def test_un_sur_inconnu_refuse(app_settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--sur` ne prend que deux valeurs : une faute de frappe ne retourne pas l'axe en silence."""
+    _boucher_la_cli_simple(monkeypatch, app_settings)
+
+    resultat = CliRunner().invoke(app, ["render", "--date", "2026-12-03", "--sur", "edition"])
+
+    assert resultat.exit_code == 2
+    assert "`--sur` vaut `publication`" in resultat.stdout
+
+
+def test_une_journee_non_analysee_ne_se_dit_pas_vide(
+    base: Engine,
+    app_settings: Settings,
+    in_memory_engine: Engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Des articles publiés qui dorment en `brut` : la CLI le nomme, au lieu d'un 0 muet."""
+    with Session(base) as session:
+        theme_id, source_id = _identifiants(session)
+        _article(session, source_id, "https://e.org/en-attente", DEDANS, statut=STATUT_BRUT)
+
+    _boucher_la_cli(monkeypatch, app_settings, in_memory_engine)
+
+    sortie = tmp_path / "recap.html"
+    resultat = CliRunner().invoke(
+        app,
+        ["render", "--date", "2026-12-03", "--output", str(sortie), "--no-archive"],
+    )
+
+    assert resultat.exit_code == 0, resultat.stdout
+    assert "0 sujet(s) retenu(s)" in resultat.stdout
+    assert "1 article(s) publié(s) sur la plage n'ont pas encore été analysés" in resultat.stdout
+    assert "`press-digest analyze`" in resultat.stdout

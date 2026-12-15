@@ -60,6 +60,7 @@ def test_les_colonnes_ajoutees_sont_creees_sur_une_bdd_existante(base_historique
     assert sorted(ajoutees) == [
         "revues_presse.coverage_from",
         "revues_presse.coverage_to",
+        "revues_presse.date_fin",
         "sujets.methodologie",
         "sujets.reserves",
     ]
@@ -70,6 +71,8 @@ def test_les_colonnes_ajoutees_sont_creees_sur_une_bdd_existante(base_historique
         revue = session.exec(select(RevuePresse)).first()
         assert revue is not None
         assert revue.coverage_from is None
+        # Une ligne d'avant `date_fin` se lit comme la journée qu'elle a toujours été
+        assert revue.date_fin is None
 
 
 def test_l_ajout_de_colonnes_est_idempotent(base_historique: Engine) -> None:

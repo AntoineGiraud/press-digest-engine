@@ -11,15 +11,16 @@ class EditionConfig(BaseModel):
     nom: str
     langue: str = "fr"
     timezone: str = "Europe/Paris"
-    fenetre_semaine_heures: int = 24
-    fenetre_lundi_heures: int = 72
+    # Jours calendaires couverts par une passe : 3 le lundi pour ramasser le week-end
+    jours_edition: int = 1
+    jours_edition_lundi: int = 3
     memoire_dedup_jours: int = 7
     a_la_une_max: int = 4
 
-    def fenetre_heures(self, now: datetime | None = None) -> int:
-        """72 h le lundi (couvre le week-end), 24 h du mardi au dimanche."""
+    def jours_a_couvrir(self, now: datetime | None = None) -> int:
+        """3 jours le lundi (le week-end est tombé entre deux passes), la journée sinon."""
         current = now or datetime.now(UTC)
-        return self.fenetre_lundi_heures if current.weekday() == 0 else self.fenetre_semaine_heures
+        return self.jours_edition_lundi if current.weekday() == 0 else self.jours_edition
 
 
 class AffichageConfig(BaseModel):

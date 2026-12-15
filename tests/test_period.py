@@ -1,6 +1,6 @@
-"""La fenêtre d'une édition : jours calendaires, ou fenêtre glissante du profil."""
+"""Les bornes d'un document : des jours calendaires, dans le fuseau de l'édition."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -11,27 +11,28 @@ LUNDI = datetime(2026, 12, 14, 7, 0, tzinfo=UTC)
 MARDI = datetime(2026, 12, 15, 7, 0, tzinfo=UTC)
 
 
-def test_la_fenetre_de_ledition_est_de_72h_le_lundi_et_24h_le_reste() -> None:
+def test_le_lundi_couvre_trois_jours_et_les_autres_un_seul() -> None:
+    """Le lundi remonte à samedi : le week-end publié entre deux passes reste dans le document."""
     edition = EditionConfig(nom="Test")
 
-    assert edition.fenetre_heures(LUNDI) == 72
-    assert edition.fenetre_heures(MARDI) == 24
+    assert edition.jours_a_couvrir(LUNDI) == 3
+    assert edition.jours_a_couvrir(MARDI) == 1
 
 
-def test_la_fenetre_de_ledition_vient_des_seuils_du_profil(app_settings: Settings) -> None:
+def test_le_nombre_de_jours_couverts_vient_du_profil(app_settings: Settings) -> None:
     edition = app_settings.load_profile_config().edition
 
-    assert edition.fenetre_heures(LUNDI) == edition.fenetre_lundi_heures
-    assert edition.fenetre_heures(MARDI) == edition.fenetre_semaine_heures
+    assert edition.jours_a_couvrir(LUNDI) == edition.jours_edition_lundi
+    assert edition.jours_a_couvrir(MARDI) == edition.jours_edition
 
 
-def test_la_fenetre_edition_est_glissante_et_non_calendaire() -> None:
-    edition = EditionConfig(nom="Test", fenetre_lundi_heures=36)
-    fenetre = Periode.fenetre_edition(edition, LUNDI)
+def test_une_journee_unique_na_pas_de_borne_de_fin() -> None:
+    """La clé d'un document : `(jour, None)` sur une journée, les deux dates sur une plage."""
+    journee = Periode.entre_dates(date(2026, 12, 14), date(2026, 12, 14), "Europe/Paris")
+    week_end = Periode.entre_dates(date(2026, 12, 12), date(2026, 12, 14), "Europe/Paris")
 
-    assert fenetre.start == LUNDI - timedelta(hours=36)
-    assert fenetre.end == LUNDI
-    assert fenetre.heures == 36
+    assert journee.borne_calendaire == (date(2026, 12, 14), None)
+    assert week_end.borne_calendaire == (date(2026, 12, 12), date(2026, 12, 14))
 
 
 def test_les_derniers_jours_partent_de_minuit_dans_le_fuseau_du_profil() -> None:

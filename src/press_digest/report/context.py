@@ -1,27 +1,29 @@
-"""De quoi est fait un rapport : à partir d'une édition publiée ou d'une période choisie."""
+"""De quoi est fait un rapport : la période rendue, recomposée depuis les articles en base."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlmodel import Session, col, select
 
 from press_digest.config import ProfileConfig
 from press_digest.db.models import (
+    STATUT_BRUT,
     STATUT_ERREUR,
     STATUT_NON_CLASSE,
+    STATUTS_NON_ANALYSES,
     OpportuniteCom,
     RawArticle,
-    RevuePresse,
-    RevueSujet,
     Source,
     Sujet,
     Thematique,
-    as_utc,
 )
 from press_digest.period import Periode, jour
-from press_digest.report.dates import fr_date_courte, fr_intervalle, libelle_periode, puce_periode
+from press_digest.report.dates import fr_intervalle, libelle_periode, puce_periode
+
+# Date filtrée par la période : la parution (§ 4.B), ou l'arrivée pour « ce que la passe a vu »
+Axe = Literal["publication", "collecte"]
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,7 @@ class BilanPeriode:
 
     nb_articles: int
     nb_sujets: int
+    nb_non_analyses: int = 0
 
 
 @dataclass(frozen=True)
@@ -40,18 +43,14 @@ class EnteteEdition:
     type_edition: str
 
 
-def _heures(start: datetime, end: datetime) -> int:
-    return round((as_utc(end) - as_utc(start)).total_seconds() / 3600)
-
-
-def _hint_rejeu(nb_en_erreur: int, nb_non_classes: int) -> str:
-    """La commande exacte qui ressort les articles manquant au rapport."""
-    commandes = []
+def _hint_rejeu(nb_en_attente: int, nb_en_erreur: int, nb_non_classes: int) -> str:
+    """La commande qui ressort les articles manquant : `analyze` seul prend déjà les `brut`."""
+    drapeaux = ""
     if nb_en_erreur:
-        commandes.append("`press-digest analyze --rejouer-erreurs`")
+        drapeaux += " --rejouer-erreurs"
     if nb_non_classes:
-        commandes.append("`press-digest analyze --rejouer-non-classes`")
-    return " puis ".join(commandes)
+        drapeaux += " --rejouer-non-classes"
+    return f"`press-digest analyze{drapeaux}`"
 
 
 def _sujets_par_id(session: Session, sujet_ids: Sequence[int]) -> dict[int, Sujet]:
@@ -64,20 +63,14 @@ def _sujets_par_id(session: Session, sujet_ids: Sequence[int]) -> dict[int, Suje
     }
 
 
-def _bornes(
-    articles: Sequence[RawArticle], start: datetime | None, end: datetime | None
-) -> list[RawArticle] | None:
-    """Sous-ensemble collecté dans la fenêtre ; `None` quand l'édition n'a pas de fenêtre connue."""
-    if start is None or end is None:
-        return None
-    low, high = as_utc(start), as_utc(end)
-    return [a for a in articles if low <= as_utc(a.date_collecte) <= high]
+def _date_d_axe(art: RawArticle, axe: Axe) -> datetime:
+    return art.date_collecte if axe == "collecte" else art.date_publication
 
 
 def _articles_par_sujet(
-    session: Session, sujet_ids: Sequence[int], fenetre: Periode | None
+    session: Session, sujet_ids: Sequence[int], fenetre: Periode, axe: Axe
 ) -> dict[int, list[RawArticle]]:
-    """Articles listés sous chaque carte, bornés sur la fenêtre quand le rapport en a une."""
+    """Articles listés sous chaque carte, bornés sur la fenêtre et son axe."""
     if not sujet_ids:
         return {}
     articles = session.exec(
@@ -87,9 +80,7 @@ def _articles_par_sujet(
     ).all()
     groupes: dict[int, list[RawArticle]] = {}
     for art in articles:
-        if fenetre is not None and not fenetre.contient(art.date_collecte):
-            continue
-        if art.sujet_id is not None:
+        if fenetre.contient(_date_d_axe(art, axe)) and art.sujet_id is not None:
             groupes.setdefault(art.sujet_id, []).append(art)
     return groupes
 
@@ -123,15 +114,15 @@ def _assemble(
     entete: EnteteEdition,
     sujets: Sequence[Sujet],
     statut_par_sujet: dict[int, str],
-    fenetre: Periode | None,
+    fenetre: Periode,
+    axe: Axe,
     perimetre: Sequence[RawArticle],
-    scope: str,
     coverage_start: datetime | None,
     coverage_end: datetime | None,
     puce: str,
     titre: str | None,
 ) -> dict[str, Any]:
-    """Un assemblage pour les deux modes : sujets retenus, compteurs et période annoncée."""
+    """Le contenu du document : sujets retenus, compteurs et période annoncée."""
     tz = profile_cfg.edition.timezone
     interval = (
         ""
@@ -141,6 +132,8 @@ def _assemble(
     synthese = interval
     if puce:
         synthese += f" → {puce}"
+    if axe == "collecte":
+        synthese += " · dates de collecte"
     themes = session.exec(select(Thematique)).all()
     theme_map = {t.id: t.libelle for t in themes if t.id is not None}
     all_sources = session.exec(select(Source)).all()
@@ -148,7 +141,7 @@ def _assemble(
     sources_name_by_id = {s.id: s.nom for s in all_sources if s.id is not None}
 
     sujet_ids = [s.id for s in sujets if s.id is not None]
-    articles_par_sujet = _articles_par_sujet(session, sujet_ids, fenetre)
+    articles_par_sujet = _articles_par_sujet(session, sujet_ids, fenetre, axe)
     opps = (
         session.exec(
             select(OpportuniteCom)
@@ -226,19 +219,23 @@ def _assemble(
         "nb_sujets": nb_sujets,
         "par_categorie": stats_by_cat,
         "par_priorite": stats_by_prio,
-        "scope": scope,
     }
 
+    nb_en_attente = sum(1 for a in perimetre if a.statut_traitement == STATUT_BRUT)
     nb_en_erreur = sum(1 for a in perimetre if a.statut_traitement == STATUT_ERREUR)
     nb_non_classes = sum(1 for a in perimetre if a.statut_traitement == STATUT_NON_CLASSE)
+    # Un papier publié sur la plage et jamais analysé manque autant au lecteur qu'un lot perdu
+    nb_non_analyses = nb_en_attente + sum(
+        1 for a in perimetre if a.statut_traitement in STATUTS_NON_ANALYSES
+    )
     coverage = {
         "synthese": synthese,
         "titre": titre,
         # Seules les sources RSS sont réellement parcourues par le moteur
         "nb_sources": sum(1 for s in all_sources if s.est_actif and s.methode_collecte == "rss"),
-        # Un lot perdu ou un article oublié par le modèle doit se voir dans le rapport
-        "nb_non_analyses": nb_en_erreur + nb_non_classes,
-        "hint_rejeu": _hint_rejeu(nb_en_erreur, nb_non_classes),
+        # Un lot perdu, un article oublié ou un rattrapage en attente doivent se voir
+        "nb_non_analyses": nb_non_analyses,
+        "hint_rejeu": _hint_rejeu(nb_en_attente, nb_en_erreur, nb_non_classes),
     }
 
     return {
@@ -250,67 +247,37 @@ def _assemble(
         "opportunites": opportunites,
         "stats": stats_summary,
         "coverage": coverage,
-        "bilan": BilanPeriode(nb_articles=len(perimetre), nb_sujets=nb_sujets),
+        "bilan": BilanPeriode(
+            nb_articles=len(perimetre), nb_sujets=nb_sujets, nb_non_analyses=nb_non_analyses
+        ),
     }
 
 
-def contexte_edition(
-    session: Session, profile_cfg: ProfileConfig, revue: RevuePresse
-) -> dict[str, Any]:
-    """Contexte d'une édition publiée : ses sujets à elle, tels qu'au moment de la publication."""
-    liens = session.exec(select(RevueSujet).where(RevueSujet.revue_id == revue.id)).all()
-    statut_par_sujet = {lien.sujet_id: lien.statut_nouveaute for lien in liens}
-    sujets_par_id = _sujets_par_id(session, [lien.sujet_id for lien in liens])
-    sujets = [sujets_par_id[lien.sujet_id] for lien in liens if lien.sujet_id in sujets_par_id]
-
-    tous = session.exec(select(RawArticle)).all()
-    # Un second `analyze` le même jour élargit la fenêtre : les compteurs suivent cette fenêtre
-    perimetre = _bornes(tous, revue.coverage_from, revue.coverage_to)
-    scope = "edition" if perimetre is not None else "base"
-    puce = (
-        ""
-        if revue.coverage_from is None or revue.coverage_to is None
-        else f"{_heures(revue.coverage_from, revue.coverage_to)} h"
-    )
-
-    return _assemble(
-        session,
-        profile_cfg,
-        entete=EnteteEdition(date_edition=revue.date_edition, type_edition=revue.type_edition),
-        sujets=sujets,
-        statut_par_sujet=statut_par_sujet,
-        fenetre=None,
-        perimetre=perimetre if perimetre is not None else tous,
-        scope=scope,
-        coverage_start=revue.coverage_from,
-        coverage_end=revue.coverage_to,
-        puce=puce,
-        titre=fr_date_courte(revue.date_edition),
-    )
-
-
 def contexte_periode(
-    session: Session, profile_cfg: ProfileConfig, periode: Periode
+    session: Session, profile_cfg: ProfileConfig, periode: Periode, *, axe: Axe = "publication"
 ) -> dict[str, Any]:
-    """Contexte d'une période : les sujets portés par au moins un article arrivé dans la plage."""
+    """Contexte d'une période : les sujets portés par un article de la plage, sur l'axe choisi."""
     perimetre = [
-        a for a in session.exec(select(RawArticle)).all() if periode.contient(a.date_collecte)
+        a for a in session.exec(select(RawArticle)).all() if periode.contient(_date_d_axe(a, axe))
     ]
     sujet_ids = sorted({a.sujet_id for a in perimetre if a.sujet_id is not None})
     sujets_par_id = _sujets_par_id(session, sujet_ids)
     sujets = [sujets_par_id[i] for i in sujet_ids if i in sujets_par_id]
+    une_journee = periode.jours == 1
 
     return _assemble(
         session,
         profile_cfg,
         entete=EnteteEdition(
-            date_edition=jour(periode.end, periode.timezone), type_edition="periode"
+            date_edition=jour(periode.start, periode.timezone),
+            # Une journée se dit « Édition du … », une plage se dit par ses deux bornes
+            type_edition="quotidienne" if une_journee else "periode",
         ),
         sujets=sujets,
         statut_par_sujet={},
         fenetre=periode,
+        axe=axe,
         perimetre=perimetre,
-        scope="periode",
         coverage_start=periode.start,
         coverage_end=periode.end,
         puce=puce_periode(periode),

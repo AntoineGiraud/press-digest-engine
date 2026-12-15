@@ -10,12 +10,19 @@ from press_digest.ai.schemas import DigestOutput, SujetOutput
 from press_digest.config import Settings
 from press_digest.db.models import RawArticle, RevuePresse, Source
 from press_digest.db.seed import seed_from_profile
+from press_digest.period import Periode, jour
 
 
 def _passe(debut_heures: float, fin_minutes: float) -> tuple[datetime, datetime]:
     """Fenetre ancrees sur `now` : `fin` reste dans le futur pour rester deterministe."""
     fin = datetime.now(UTC) + timedelta(minutes=fin_minutes)
     return fin - timedelta(hours=debut_heures), fin
+
+
+def _journee(decalage_jours: int = 0) -> Periode:
+    """Une journée calendaire du fuseau du profil, ancrée sur aujourd'hui."""
+    aujourdhui = jour(datetime.now(UTC), "Europe/Paris") + timedelta(days=decalage_jours)
+    return Periode.entre_dates(aujourdhui, aujourdhui, "Europe/Paris")
 
 
 def _titre_article(prompt: str) -> str:
@@ -78,12 +85,12 @@ def test_la_fenetre_de_collecte_est_enregistree_sur_la_revue(
         lambda *args, **kwargs: _digest(1),
     )
 
-    fenetre = _passe(24, 5)
+    fenetre = _journee()
     bilan = run_analysis(
         target_engine=in_memory_engine,
         app_settings=app_settings,
-        window_start=fenetre[0],
-        window_end=fenetre[1],
+        window_start=fenetre.start,
+        window_end=fenetre.end,
     )
     revue_id = bilan.revue_id
     assert revue_id is not None
@@ -92,41 +99,61 @@ def test_la_fenetre_de_collecte_est_enregistree_sur_la_revue(
     with Session(in_memory_engine) as session:
         revue = session.get(RevuePresse, revue_id)
         assert revue is not None
-        assert revue.coverage_from == fenetre[0]
-        assert revue.coverage_to == fenetre[1]
+        assert revue.coverage_from == fenetre.start
+        assert revue.coverage_to == fenetre.end
 
 
-def test_une_seconde_passe_elargit_la_periode_sans_la_reecrire(
+def test_une_seconde_passe_du_meme_jour_reste_sur_la_meme_ligne(
     in_memory_engine: Engine, app_settings: Settings, monkeypatch: pytest.MonkeyPatch, seeded: int
 ) -> None:
+    """Rejouer la journée écrase sa ligne et élargit sa trace de passe, sans en ouvrir une autre."""
     monkeypatch.setattr(
         "press_digest.ai.pipeline._call_llm",
         lambda *args, **kwargs: _digest(2),
     )
-    premiere = _passe(24, 5)
+    journee = _journee()
     run_analysis(
         target_engine=in_memory_engine,
         app_settings=app_settings,
-        window_start=premiere[0],
-        window_end=premiere[1],
+        window_start=journee.start,
+        window_end=journee.end,
     )
+    avant = datetime.now(UTC) - timedelta(days=5)
     with Session(in_memory_engine) as session:
-        _add_article(session, seeded, "second")
+        _add_article(session, seeded, "second", collecte=avant)
 
-    seconde = _passe(72, 10)
-    run_analysis(
-        target_engine=in_memory_engine,
-        app_settings=app_settings,
-        window_start=seconde[0],
-        window_end=seconde[1],
-    )
+    run_analysis(target_engine=in_memory_engine, app_settings=app_settings)
 
     with Session(in_memory_engine) as session:
         revues = session.exec(select(RevuePresse)).all()
         assert len(revues) == 1
         revue = revues[0]
-        assert revue.coverage_from == seconde[0]
-        assert revue.coverage_to == seconde[1]
+        assert revue.coverage_from == avant
+        assert revue.coverage_to == journee.end
+
+
+def test_une_passe_sur_le_week_end_a_sa_propre_ligne(
+    in_memory_engine: Engine, app_settings: Settings, monkeypatch: pytest.MonkeyPatch, seeded: int
+) -> None:
+    """Le lundi qui remonte à samedi rend une plage, pas une journée de plus."""
+    monkeypatch.setattr(
+        "press_digest.ai.pipeline._call_llm",
+        lambda *args, **kwargs: _digest(1),
+    )
+    aujourdhui = jour(datetime.now(UTC), "Europe/Paris")
+    week_end = Periode.entre_dates(aujourdhui - timedelta(days=2), aujourdhui, "Europe/Paris")
+    bilan = run_analysis(
+        target_engine=in_memory_engine,
+        app_settings=app_settings,
+        window_start=week_end.start,
+        window_end=week_end.end,
+    )
+
+    with Session(in_memory_engine) as session:
+        revue = session.get(RevuePresse, bilan.revue_id)
+        assert revue is not None
+        assert (revue.date_edition, revue.date_fin) == week_end.borne_calendaire
+        assert revue.type_edition == "periode"
 
 
 def test_a_defaut_la_fenetre_est_celle_des_articles_retenus(
