@@ -269,6 +269,52 @@ def test_plage_sans_article_ne_produit_aucun_fichier(
     assert "Revue #1 du 03/12/2026" in resultat.stdout
 
 
+def test_date_unique_rend_une_journee_sans_plage(
+    base: Engine,
+    app_settings: Settings,
+    in_memory_engine: Engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`--date` évite `--from`/`--to` doubles pour une seule journée."""
+    with Session(base) as session:
+        theme_id, source_id = _identifiants(session)
+        _article(
+            session, source_id, "https://e.org/a", DEDANS, sujet=_sujet(session, theme_id, "Sujet")
+        )
+
+    monkeypatch.setattr("press_digest.cli.settings", app_settings)
+    monkeypatch.setattr("press_digest.report.render.default_engine", in_memory_engine)
+    monkeypatch.setattr("press_digest.report.summary.default_engine", in_memory_engine)
+    monkeypatch.setattr("press_digest.report.summary.settings", app_settings)
+
+    sortie = tmp_path / "recap.html"
+    resultat = CliRunner().invoke(
+        app,
+        ["render", "--date", "2026-12-03", "--output", str(sortie), "--no-archive"],
+    )
+
+    assert resultat.exit_code == 0, resultat.stdout
+    assert "Le 3 déc. 2026 : 1 article(s) arrivé(s), 1 sujet(s) retenu(s)." in resultat.stdout
+    assert "le 3 déc. 2026" in flat(sortie.read_text(encoding="utf-8"))
+
+
+def test_date_exclut_les_autres_fenetres(
+    app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Deux façons de dire la période, deux réponses différentes : la CLI refuse."""
+    monkeypatch.setattr("press_digest.cli.settings", app_settings)
+
+    bornes_interdites = [
+        ["--date", "2026-12-03", "--last", "7"],
+        ["--date", "2026-12-03", "--to", "2026-12-07"],
+    ]
+    for bornes in bornes_interdites:
+        resultat = CliRunner().invoke(app, ["render", *bornes])
+        assert resultat.exit_code == 2
+        assert "`--date` couvre déjà une journée entière" in resultat.stdout
+
+
 def test_une_journee_unique_se_dit_en_une_date(base: Engine, app_settings: Settings) -> None:
     """« Couvre du 14/12 au 14/12 — 1 jour » est une façon longue de dire « le 14/12 »."""
     with Session(base) as session:

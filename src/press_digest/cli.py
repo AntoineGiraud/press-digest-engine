@@ -295,6 +295,10 @@ def render(
         int | None,
         typer.Option("--last", help="Derniers jours couverts (défaut: 1, le jour même)."),
     ] = None,
+    date_cible: Annotated[
+        date | None,
+        typer.Option("--date", help="Une seule journée (AAAA-MM-JJ), bornes incluses."),
+    ] = None,
     date_from: Annotated[
         date | None,
         typer.Option("--from", help="Date de début incluse (AAAA-MM-JJ), avec --to."),
@@ -319,7 +323,9 @@ def render(
     semaine se demande avec `--last 7` ou `--from/--to` : il recompose les sujets déjà analysés,
     sans rappeler le LLM, et n'enregistre rien en base.
     """
-    bornes_demandees = last is not None or date_from is not None or date_to is not None
+    bornes_demandees = (
+        last is not None or date_cible is not None or date_from is not None or date_to is not None
+    )
     if revue_id is not None and bornes_demandees:
         typer.secho(
             "ERREUR — `--revue-id` s'utilise seule : une édition publiée a déjà ses sujets et sa "
@@ -337,6 +343,15 @@ def render(
             typer.echo(f"Archivée dans {path}")
         return
 
+    if date_cible is not None and (
+        last is not None or date_from is not None or date_to is not None
+    ):
+        typer.secho(
+            "ERREUR — `--date` couvre déjà une journée entière : choisissez-la ou "
+            "`--last` / `--from/--to`.",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=2)
     if (date_from is None) != (date_to is None):
         typer.secho(
             "ERREUR — `--from` et `--to` vont ensemble : sans une des deux bornes la plage reste "
@@ -349,6 +364,9 @@ def render(
             "ERREUR — choisissez `--last` ou `--from/--to`, pas les deux.", fg=typer.colors.RED
         )
         raise typer.Exit(code=2)
+
+    if date_cible is not None:
+        date_from = date_to = date_cible
 
     timezone = settings.load_profile_config().edition.timezone
     try:
@@ -375,7 +393,8 @@ def render(
         raise typer.Exit(code=1)
 
     output.write_text(html, encoding="utf-8")
-    typer.echo(f"{periode_summary(periode, bilan)} Rendu dans {output.resolve()}.")
+    typer.echo(f"{periode_summary(periode, bilan)}")
+    typer.echo(f"Rendu dans {output.resolve()}.")
     if archive:
         path = archive_periode_html(periode, html, name=archive_name)
         typer.echo(f"Archivé dans {path}")
