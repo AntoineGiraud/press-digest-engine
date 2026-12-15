@@ -14,6 +14,7 @@ class EditionConfig(BaseModel):
     fenetre_semaine_heures: int = 24
     fenetre_lundi_heures: int = 72
     memoire_dedup_jours: int = 7
+    a_la_une_max: int = 4
 
     def fenetre_heures(self, now: datetime | None = None) -> int:
         """72 h le lundi (couvre le week-end), 24 h du mardi au dimanche."""
@@ -26,6 +27,8 @@ class AffichageConfig(BaseModel):
     couleur_accent: str = "#C87D28"
     label_impact_cible: str = "Impact"
     label_veille_ecosysteme: str = "Veille écosystème"
+    label_rubrique_etudes: str = "Études et chiffres à retenir"
+    label_a_la_une: str = "Les informations prioritaires du jour"
 
 
 class OpportunitesConfig(BaseModel):

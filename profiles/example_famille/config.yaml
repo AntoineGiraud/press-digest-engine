@@ -5,11 +5,14 @@ edition:
   fenetre_semaine_heures: 24
   fenetre_lundi_heures: 72
   memoire_dedup_jours: 7
+  a_la_une_max: 4
 
 affichage:
   couleur_primaire: "#1E3A5F"
   couleur_accent: "#C87D28"
   label_impact_cible: "Pourquoi ce sujet concerne les familles"
+  label_a_la_une: "Les informations prioritaires du jour"
+  label_rubrique_etudes: "Études et chiffres à retenir"
   label_veille_ecosysteme: "Veille de l'écosystème associatif et études"
 
 opportunites_com:

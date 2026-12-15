@@ -17,6 +17,15 @@ class SujetOutput(BaseModel):
     resume: str = Field(description="Résumé journalistique de 5 à 10 lignes")
     chiffres_cles: str = Field(default="", description="Chiffres sourcés extraits des articles")
     impact_cible: str = Field(description="Pourquoi ce sujet concerne le public cible")
+    methodologie: str = Field(
+        default="",
+        description="Étude, rapport ou publication statistique : population étudiée, échantillon et"
+        " période, tels qu'énoncés dans l'extrait. Vide s'ils n'y figurent pas.",
+    )
+    reserves: str = Field(
+        default="",
+        description="Information non confirmée ou contradictoire entre les sources, sinon vide.",
+    )
     priorite: int = Field(ge=1, le=4)
     justification_priorite: str
     type_rubrique: Literal["actu", "etude", "veille_ecosysteme"] = "actu"

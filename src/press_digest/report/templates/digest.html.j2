@@ -132,6 +132,18 @@
                     Opportunités ({{ opportunites | length }})
                 </a>
                 {% endif %}
+                {% if etudes %}
+                <a href="#etudes"
+                    style="color: {{ config.affichage.couleur_primaire }}; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px; text-decoration: none;">
+                    Études ({{ etudes | length }})
+                </a>
+                {% endif %}
+                {% if veille %}
+                <a href="#veille"
+                    style="color: {{ config.affichage.couleur_primaire }}; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px; text-decoration: none;">
+                    {{ config.affichage.label_veille_ecosysteme }} ({{ veille | length }})
+                </a>
+                {% endif %}
             </div>
 
             <!-- MACROS -->
@@ -171,6 +183,88 @@
             {% endif %}
             {%- endmacro %}
 
+            {% macro sujet_card(item, afficher_theme=false) -%}
+            {% set first_url = (item.sources_grouped.values() | list)[0][0].url if item.sources_grouped else "" %}
+            <div id="sujet-{{ item.sujet.id }}" class="sujet-card" data-prio="{{ item.sujet.priorite }}"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid {{ '#dc2626' if item.sujet.priorite == 1 else ('#d97706' if item.sujet.priorite == 2 else '#cbd5e1') }}; border-radius: 6px; background: #ffffff;">
+
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        {{ prio_badge(item.sujet.priorite) }}{{ item.sujet.titre_synthese }}
+                        {% if item.statut == "nouveau_developpement" %}
+                        <span
+                            style="font-size: 11px; font-weight: 600; color: {{ config.affichage.couleur_accent }}; background: #ffedd5; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">Suivi</span>
+                        {% endif %}
+                        {% if afficher_theme %}
+                        <span
+                            style="font-size: 11px; font-weight: 600; color: {{ config.affichage.couleur_primaire }}; background: #eef2ff; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">{{ item.thematique }}</span>
+                        {% endif %}
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P{{ item.sujet.priorite }}] {{ item.sujet.titre_synthese }}
+{{ item.sujet.resume }}{% if first_url %}
+Source : {{ first_url }}{% endif %}" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">{{ item.sujet.resume }}</p>
+
+                    {% if item.sujet.methodologie %}
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: #475569;">
+                        <strong>Méthodologie :</strong> {{ item.sujet.methodologie }}
+                    </p>
+                    {% endif %}
+
+                    {% if item.sujet.chiffres_cles or item.sujet.impact_cible %}
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        {% if item.sujet.chiffres_cles %}
+                        <div style="margin-bottom: {% if item.sujet.impact_cible %}4px{% else %}0{% endif %};">
+                            <strong>Chiffres clés :</strong> {{ item.sujet.chiffres_cles }}
+                        </div>
+                        {% endif %}
+                        {% if item.sujet.impact_cible %}
+                        <div>
+                            <strong>{{ config.affichage.label_impact_cible }} :</strong> {{ item.sujet.impact_cible
+                            }}
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    {% if item.sujet.reserves %}
+                    <p style="margin: 6px 0 0; font-size: 12.5px; color: #b45309;">⚠ {{ item.sujet.reserves }}</p>
+                    {% endif %}
+
+                    {{ source_pills(item.sources_grouped) }}
+                </div>
+            </div>
+            {%- endmacro %}
+
+            <!-- LES INFOS PRIORITAIRES DU JOUR (§ 5.1) : une annonce avec ancres, pas un résumé bis -->
+            {% if a_la_une %}
+            <div style="border: 1px solid {{ config.affichage.couleur_accent }}; border-radius: 8px; padding: 12px 14px; margin: 22px 0 4px; background: #fffbeb;">
+                <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: {{ config.affichage.couleur_accent }}; margin-bottom: 8px;">
+                    {{ config.affichage.label_a_la_une }}
+                </div>
+                <ol style="margin: 0; padding-left: 20px; font-size: 13.5px; color: #0f172a;">
+                    {% for entree in a_la_une %}
+                    <li style="margin-bottom: 6px;">
+                        <a href="#sujet-{{ entree.sujet.id }}" data-une style="color: #0f172a; text-decoration: none; font-weight: 600;">
+                            {{ prio_badge(entree.sujet.priorite) }}{{ entree.sujet.titre_synthese }}
+                        </a>
+                        <span style="color: #64748b; font-size: 12px;">
+                            — {{ entree.media }}{% if entree.date %}, {{ entree.date }}{% endif %}
+                        </span>
+                        <div style="color: #475569; font-size: 12.5px;">{{ entree.sujet.justification_priorite }}</div>
+                    </li>
+                    {% endfor %}
+                </ol>
+            </div>
+            {% endif %}
+
             <!-- PAR THÉMATIQUE -->
             {% for theme_label, items in by_theme.items() %}
             <section class="theme-section" id="theme-{{ loop.index }}"
@@ -186,53 +280,45 @@
                 </p>
                 {% else %}
                 {% for item in items %}
-                {% set first_url = (item.sources_grouped.values() | list)[0][0].url if item.sources_grouped else "" %}
-                <div id="sujet-{{ item.sujet.id }}" class="sujet-card" data-prio="{{ item.sujet.priorite }}"
-                    style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid {{ '#dc2626' if item.sujet.priorite == 1 else ('#d97706' if item.sujet.priorite == 2 else '#cbd5e1') }}; border-radius: 6px; background: #ffffff;">
-
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
-                        <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
-                            {{ prio_badge(item.sujet.priorite) }}{{ item.sujet.titre_synthese }}
-                            {% if item.statut == "nouveau_developpement" %}
-                            <span
-                                style="font-size: 11px; font-weight: 600; color: {{ config.affichage.couleur_accent }}; background: #ffedd5; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">Suivi</span>
-                            {% endif %}
-                        </h3>
-                        <button type="button" class="copy-btn no-print" data-copy-text="[P{{ item.sujet.priorite }}] {{ item.sujet.titre_synthese }}
-{{ item.sujet.resume }}{% if first_url %}
-Source : {{ first_url }}{% endif %}" title="Copier pour partager"
-                            style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
-                            Copier
-                        </button>
-                    </div>
-
-                    <div class="sujet-detail">
-                        <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">{{ item.sujet.resume }}</p>
-
-                        {% if item.sujet.chiffres_cles or item.sujet.impact_cible %}
-                        <div
-                            style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
-                            {% if item.sujet.chiffres_cles %}
-                            <div style="margin-bottom: {% if item.sujet.impact_cible %}4px{% else %}0{% endif %};">
-                                <strong>Chiffres clés :</strong> {{ item.sujet.chiffres_cles }}
-                            </div>
-                            {% endif %}
-                            {% if item.sujet.impact_cible %}
-                            <div>
-                                <strong>{{ config.affichage.label_impact_cible }} :</strong> {{ item.sujet.impact_cible
-                                }}
-                            </div>
-                            {% endif %}
-                        </div>
-                        {% endif %}
-
-                        {{ source_pills(item.sources_grouped) }}
-                    </div>
-                </div>
+                {{ sujet_card(item) }}
                 {% endfor %}
                 {% endif %}
             </section>
             {% endfor %}
+
+            <!-- ÉTUDES ET CHIFFRES (§ 5.8) -->
+            <section class="theme-section" id="etudes" data-has-items="{{ 'true' if etudes else 'false' }}">
+                <h2
+                    style="color: {{ config.affichage.couleur_primaire }}; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    {{ config.affichage.label_rubrique_etudes }}
+                </h2>
+                {% if not etudes %}
+                <p class="empty-msg" style="color: #94a3b8; font-size: 13px; font-style: italic; margin: 0;">
+                    Aucune étude nouvelle publiée sur la période.
+                </p>
+                {% else %}
+                {% for item in etudes %}
+                {{ sujet_card(item, true) }}
+                {% endfor %}
+                {% endif %}
+            </section>
+
+            <!-- VEILLE DES AUTRES ASSOCIATIONS (§ 5.10) -->
+            <section class="theme-section" id="veille" data-has-items="{{ 'true' if veille else 'false' }}">
+                <h2
+                    style="color: {{ config.affichage.couleur_primaire }}; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    {{ config.affichage.label_veille_ecosysteme }}
+                </h2>
+                {% if not veille %}
+                <p class="empty-msg" style="color: #94a3b8; font-size: 13px; font-style: italic; margin: 0;">
+                    Aucune prise de position associative nouvelle sur la période.
+                </p>
+                {% else %}
+                {% for item in veille %}
+                {{ sujet_card(item, true) }}
+                {% endfor %}
+                {% endif %}
+            </section>
 
             <!-- OPPORTUNITÉS DE COMMUNICATION -->
             {% if opportunites %}

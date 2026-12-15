@@ -23,6 +23,7 @@ CREATE TABLE revues_presse (
 """
 
 # Colonnes supprimées du modèle mais restées NOT NULL sans défaut : aucun INSERT ne passe plus.
+# `methodologie` et `reserves` en sont absentes : c'est ce qu'ajoute `ensure_missing_columns`.
 SCHEMA_HISTORIQUE_SUJETS = """
 CREATE TABLE sujets (
     id INTEGER PRIMARY KEY,
@@ -56,7 +57,12 @@ def base_historique() -> Iterator[Engine]:
 def test_les_colonnes_ajoutees_sont_creees_sur_une_bdd_existante(base_historique: Engine) -> None:
     ajoutees = ensure_missing_columns(base_historique)
 
-    assert sorted(ajoutees) == ["revues_presse.coverage_from", "revues_presse.coverage_to"]
+    assert sorted(ajoutees) == [
+        "revues_presse.coverage_from",
+        "revues_presse.coverage_to",
+        "sujets.methodologie",
+        "sujets.reserves",
+    ]
 
     with Session(base_historique) as session:
         session.add(RevuePresse(date_edition=date(2026, 12, 12)))
@@ -74,6 +80,9 @@ def test_l_ajout_de_colonnes_est_idempotent(base_historique: Engine) -> None:
 
 def test_une_colonne_not_null_absente_du_modele_est_retiree(base_historique: Engine) -> None:
     assert drop_unwritten_columns(base_historique) == ["sujets.est_sauvegarde"]
+
+    # `init_db` fait les deux mouvements : la base historique reçoit aussi les colonnes neuves
+    ensure_missing_columns(base_historique)
 
     with Session(base_historique) as session:
         session.add(

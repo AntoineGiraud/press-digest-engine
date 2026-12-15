@@ -35,12 +35,17 @@ from press_digest.db.models import (
     RawArticle,
     RevuePresse,
     RevueSujet,
+    Source,
     Sujet,
     Thematique,
     as_utc,
 )
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "digest_system.j2"
+
+# L'extrait stocké va à 4 000 signes (`extractor.py`) : les couper à 800 privait le modèle de la
+# méthodologie et des chiffres qu'on lui demande de citer.
+SIGNES_PAR_ARTICLE = 4000
 
 
 class ErreurAnalyseFatale(RuntimeError):
@@ -113,14 +118,19 @@ def _build_system_prompt(cfg: Settings) -> str:
 def _build_user_prompt(
     raw_articles: Sequence[RawArticle],
     recent_sujets: Sequence[Sujet],
+    medias: dict[int, str],
 ) -> str:
+    """Le lot à analyser, tel que le cahier le veut : média, date réelle, lien et texte complet."""
     history_block = (
         "\n".join(f"- [ID {s.id}] {s.titre_synthese} (P{s.priorite})" for s in recent_sujets)
         or "Aucun sujet récent."
     )
     articles_block = "\n\n".join(
-        f"[ARTICLE {a.id}] ({a.date_publication.strftime('%Y-%m-%d')}) {a.titre}\n"
-        f"Extrait : {a.extrait_public[:800]}"
+        f"[ARTICLE {a.id}] {medias.get(a.source_id, 'Source inconnue')}"
+        f" — publié le {a.date_publication.strftime('%Y-%m-%d')}\n"
+        f"Lien : {a.url}\n"
+        f"Titre : {a.titre}\n"
+        f"Extrait : {a.extrait_public[:SIGNES_PAR_ARTICLE]}"
         for a in raw_articles
     )
     return (
@@ -187,6 +197,8 @@ def _upsert_sujet(session: Session, s_out: SujetOutput, theme_id: int) -> Sujet:
             impact_cible=s_out.impact_cible,
             priorite=s_out.priorite,
             justification_priorite=s_out.justification_priorite,
+            methodologie=s_out.methodologie,
+            reserves=s_out.reserves,
             type_rubrique=s_out.type_rubrique,
         )
         session.add(sujet)
@@ -269,6 +281,7 @@ class AnalysisReport:
 
     revue_id: int | None
     articles_analyses: int = 0
+    hors_fenetre: int = 0
     lots_total: int = 0
     lots_ok: int = 0
     lots_en_echec: int = 0
@@ -347,7 +360,8 @@ def _traiter_lot(
     """
     stats.tentatives += 1
     recent_sujets = session.exec(select(Sujet).where(Sujet.last_updated_at >= cutoff)).all()
-    user_prompt = _build_user_prompt(lot, recent_sujets)
+    medias = {s.id: s.nom for s in session.exec(select(Source)).all() if s.id is not None}
+    user_prompt = _build_user_prompt(lot, recent_sujets, medias)
 
     try:
         digest = _call_llm_resilient(
@@ -424,11 +438,27 @@ def run_analysis(
 
     with Session(eng) as session:
         query = select(RawArticle).where(col(RawArticle.statut_traitement).in_(statuts_cibles))
+        # Le tri par date de publication garde les reprises d'un même événement dans le même lot :
+        # sans lui, l'ordre d'insertion (source par source) les répartissait sur plusieurs appels.
+        query = query.order_by(col(RawArticle.date_publication).desc())
+        hors_fenetre = 0
+        if start is not None:
+            # § 4.B du cahier : une édition quotidienne ne doit pas ressortir un rattrapage ancien
+            query = query.where(col(RawArticle.date_publication) >= start)
+            hors_fenetre = session.exec(
+                select(func.count())
+                .select_from(RawArticle)
+                .where(
+                    col(RawArticle.statut_traitement).in_(statuts_cibles),
+                    col(RawArticle.date_publication) < start,
+                )
+            ).one()
         if max_articles is not None:
+            # Un plafond garde les parutions les plus récentes, pas les premières insérées
             query = query.limit(max_articles)
         raw_articles = session.exec(query).all()
         if not raw_articles:
-            return AnalysisReport(revue_id=None)
+            return AnalysisReport(revue_id=None, hors_fenetre=hors_fenetre)
 
         # `analyze` seul ne connaît pas la fenêtre de collecte : la période couverte est celle des
         # articles retenus, sinon un rattrapage de 5 jours s'annoncerait « fenêtre 24 h ».
@@ -530,6 +560,7 @@ def run_analysis(
         return AnalysisReport(
             revue_id=revue.id,
             articles_analyses=stats.articles_analyses,
+            hors_fenetre=hors_fenetre,
             lots_total=stats.tentatives,
             lots_ok=stats.lots_ok,
             lots_en_echec=stats.lots_en_echec,

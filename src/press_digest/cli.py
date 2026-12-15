@@ -266,6 +266,11 @@ def _afficher_bilan(bilan: AnalysisReport) -> None:
             "relancer avec `press-digest analyze --rejouer-erreurs`",
             fg=typer.colors.RED,
         )
+    if bilan.hors_fenetre:
+        typer.echo(
+            f"       {bilan.hors_fenetre} article(s) paru(s) avant la fenêtre restent en base : "
+            "un `analyze` seul les traite, pas l'édition du jour."
+        )
     if bilan.ids_non_classes:
         typer.secho(
             f"       ATTENTION — {len(bilan.ids_non_classes)} article(s) ignorés par le modèle "
@@ -378,6 +383,11 @@ def render(
 
 @app.command("run-daily")
 def run_daily(
+    max_articles: Annotated[
+        int | None,
+        typer.Option(help="Plafond d'articles analysés, sur les parutions les plus récentes."),
+    ] = None,
+    batch_size: Annotated[int, typer.Option(help="Taille des lots envoyés au LLM.")] = 15,
     send: bool = typer.Option(False, help="Envoyer l'email via Resend après génération."),
     rejouer_erreurs: Annotated[
         bool,
@@ -393,6 +403,8 @@ def run_daily(
         typer.echo(f"       {len(report.failed_sources)} flux en erreur.")
 
     bilan = run_analysis(
+        max_articles=max_articles,
+        batch_size=batch_size,
         window_start=report.window_start,
         window_end=report.window_end,
         retry_statuts=(STATUT_ERREUR,) if rejouer_erreurs else (),

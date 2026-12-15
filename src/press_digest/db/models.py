@@ -53,6 +53,9 @@ class Sujet(SQLModel, table=True):
     impact_cible: str = ""
     priorite: int = Field(ge=1, le=4)
     justification_priorite: str = ""
+    # Nullable : `ensure_missing_columns` n'ajoute jamais une colonne NOT NULL à une base existante
+    methodologie: str | None = None
+    reserves: str | None = None
     type_rubrique: str = "actu"  # actu | etude | veille_ecosysteme
     first_seen_at: datetime = Field(default_factory=utcnow)
     last_updated_at: datetime = Field(default_factory=utcnow)

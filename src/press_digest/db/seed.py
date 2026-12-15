@@ -171,6 +171,8 @@ def seed_demo_data(target_engine: Engine | None = None) -> int | None:
             impact_cible="Interroge directement l'efficacité des aides à la petite enfance.",
             priorite=1,
             justification_priorite="Données officielles majeures à fort écho médiatique.",
+            methodologie="Ensemble des naissances vivantes enregistrées en France métropolitaine, "
+            "troisième trimestre ; méthode INSEE usuelle.",
             type_rubrique="etude",
         )
         sujet_2 = Sujet(

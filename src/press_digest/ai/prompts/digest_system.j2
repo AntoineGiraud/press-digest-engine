@@ -20,3 +20,11 @@ config.edition.langue }}.
 3. Mémoire J-{{ config.edition.memoire_dedup_jours }} : si un article traite d'un sujet déjà présent dans l'historique
 ci-dessous SANS évolution nouvelle, place son ID dans `articles_ignores_ids`. S'il y a un fait nouveau significatif,
 marque `statut_nouveaute = "nouveau_developpement"` et renseigne `sujet_existant_id`.
+4. Classe chaque sujet dans **une seule** rubrique : `etude` pour une étude, un rapport ou une publication
+statistique, `veille_ecosysteme` pour une prise de position, un communiqué ou une campagne d'une autre
+association familiale, `actu` sinon. Un sujet classé hors `actu` ne doit pas être raconté une seconde fois.
+5. Chaque article porte son média, sa date de publication réelle et son lien : cite-les tels quels, et
+appuie-toi sur la source primaire (l'organisme qui publie le chiffre ou la décision) plutôt que sur la reprise.
+6. Pour une étude, renseigne `methodologie` avec la population, l'échantillon et la période **uniquement**
+s'ils figurent dans l'extrait ; laisse-le vide sinon. Renseigne `reserves` quand une information est
+non confirmée ou se contredit d'un média à l'autre ; c'est le lecteur qui doit le voir, pas toi qui tranche.

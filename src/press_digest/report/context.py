@@ -94,6 +94,26 @@ def _articles_par_sujet(
     return groupes
 
 
+def _a_la_une(
+    items: dict[int, dict[str, Any]], sujets: Sequence[Sujet], maximum: int
+) -> list[dict[str, Any]]:
+    """Les infos prioritaires du jour : une sélection d'affichage, pas une décision du modèle."""
+    a_la_une: list[dict[str, Any]] = []
+    for sujet in sorted(sujets, key=lambda s: (s.priorite, s.id or 0)):
+        item = items.get(sujet.id) if sujet.id is not None else None
+        if item is None or sujet.priorite > 2 or len(a_la_une) >= maximum:
+            continue
+        premiere = next(iter(item["sources_grouped"].values()), [])
+        a_la_une.append(
+            {
+                "sujet": sujet,
+                "media": next(iter(item["sources_grouped"]), ""),
+                "date": premiere[0]["date"] if premiere else "",
+            }
+        )
+    return a_la_une
+
+
 def _assemble(
     session: Session,
     profile_cfg: ProfileConfig,
@@ -139,8 +159,11 @@ def _assemble(
     titres_par_sujet = {s.id: s.titre_synthese for s in sujets if s.id is not None}
 
     by_theme: dict[str, list[dict[str, Any]]] = {t.libelle: [] for t in themes}
+    etudes: list[dict[str, Any]] = []
+    veille: list[dict[str, Any]] = []
     nb_sujets = 0
     # P1 d'abord, à priorité égale l'ordre de la base : un récap de semaine se lit par enjeu
+    une_seule_fois: dict[int, dict[str, Any]] = {}  # un sujet, une fiche, une rubrique
     for sujet in sorted(sujets, key=lambda s: (s.priorite, s.id or 0)):
         label = theme_map.get(sujet.thematique_id)
         if label is None or sujet.id is None:
@@ -152,14 +175,24 @@ def _assemble(
             sources_grouped.setdefault(nom, []).append(
                 {"titre": art.titre, "url": art.url, "date": date_str}
             )
-        by_theme[label].append(
-            {
-                "sujet": sujet,
-                "sources_grouped": sources_grouped,
-                "statut": statut_par_sujet.get(sujet.id, ""),
-            }
-        )
+        item = {
+            "sujet": sujet,
+            "sources_grouped": sources_grouped,
+            "statut": statut_par_sujet.get(sujet.id, ""),
+            "thematique": label,
+        }
+        # Un sujet ne se raconte qu'une fois (§ 7 du cahier) : les études et la veille associative
+        # quittent leur rubrique thématique, elles y laissent leur pastille.
+        if sujet.type_rubrique == "etude":
+            etudes.append(item)
+        elif sujet.type_rubrique == "veille_ecosysteme":
+            veille.append(item)
+        else:
+            by_theme[label].append(item)
+        une_seule_fois[sujet.id] = item
         nb_sujets += 1
+
+    a_la_une = _a_la_une(une_seule_fois, sujets, profile_cfg.edition.a_la_une_max)
 
     opportunites = [
         {
@@ -207,6 +240,9 @@ def _assemble(
     return {
         "revue": entete,
         "by_theme": by_theme,
+        "a_la_une": a_la_une,
+        "etudes": etudes,
+        "veille": veille,
         "opportunites": opportunites,
         "stats": stats_summary,
         "coverage": coverage,
