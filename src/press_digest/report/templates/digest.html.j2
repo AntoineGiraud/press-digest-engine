@@ -300,6 +300,7 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                 <ol style="margin: 0; padding-left: 20px; font-size: 13.5px; color: #0f172a;">
                     {% for entree in a_la_une %}
                     <li class="une-item" data-theme="{{ entree.thematique }}" data-section="une"
+                        data-prio="{{ entree.sujet.priorite }}"
                         style="margin-bottom: 6px;">
                         <a href="#sujet-{{ entree.sujet.id }}" data-une style="color: #0f172a; text-decoration: none; font-weight: 600;">
                             {{ prio_badge(entree.sujet.priorite) }}{{ entree.sujet.titre_synthese }}
@@ -435,6 +436,10 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                 return btn.dataset.filterTheme ? `theme:${btn.dataset.filterTheme}` : `section:${btn.dataset.filterSection}`;
             }
 
+            function prioAllows(el) {
+                return state.prio === "all" || el.dataset.prio === state.prio;
+            }
+
             // Le libellé d'un thème peut porter un « : » : on ne découpe qu'au premier
             function scopeAllows(el) {
                 if (!state.scope) return true;
@@ -451,9 +456,8 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                 let opportunities = 0;
 
                 cards.forEach((card) => {
-                    const prioOk = state.prio === "all" || card.dataset.prio === state.prio;
                     const textOk = !q || card.textContent.toLowerCase().includes(q);
-                    const show = scopeAllows(card) && prioOk && textOk;
+                    const show = prioAllows(card) && scopeAllows(card) && textOk;
                     card.style.display = show ? "" : "none";
                     if (show) subjects += 1;
                 });
@@ -464,8 +468,9 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                     if (show) opportunities += 1;
                 });
 
+                // La une n'est qu'une annonce des sujets P1/P2 : elle suit le même filtre de priorité
                 uneItems.forEach((li) => {
-                    li.style.display = scopeAllows(li) ? "" : "none";
+                    li.style.display = prioAllows(li) && scopeAllows(li) ? "" : "none";
                 });
 
                 blocks.forEach((block) => {

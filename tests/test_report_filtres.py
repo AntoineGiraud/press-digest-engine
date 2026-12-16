@@ -1,7 +1,7 @@
 """Attributs de filtrage du rapport : ce que le JS du gabarit doit lire dans le HTML.
 
 Le repli par carte et le filtre de rubrique se décident côté navigateur ; le test verrouille la
-part du moteur, exposer la thématique et la rubrique de ce qui se filtre.
+part du moteur, exposer la thématique, la rubrique et la priorité de ce qui se filtre.
 """
 
 import pytest
@@ -109,9 +109,12 @@ def test_la_une_aligne_ses_entrees_sur_celles_du_theme(
         _une_de_chaque_rubrique(session)
         libelle = _libelle(session)
 
-    assert f'class="une-item" data-theme="{libelle}" data-section="une"' in _edition(
-        base, app_settings
-    )
+    texte = _edition(base, app_settings)
+
+    assert f'class="une-item" data-theme="{libelle}" data-section="une" data-prio="1"' in texte
+    # Sans `data-prio` lu côté JS, la une resterait entière au clic sur P3 ou P4
+    assert "el.dataset.prio === state.prio" in texte
+    assert "prioAllows(li) && scopeAllows(li)" in texte
 
 
 def test_l_acces_rapide_filtre_au_lieu_de_naviguer(
