@@ -1,4 +1,4 @@
-"""Rendu HTML du rapport : moteur Jinja, ligne d'édition enregistrée, archivage sur disque."""
+"""Rendu HTML du rapport : moteur Jinja, archive sur disque, chemin rangé sur la ligne."""
 
 from pathlib import Path
 from typing import Any
@@ -36,11 +36,14 @@ def render_periode_html(
     app_settings: Settings | None = None,
     *,
     axe: Axe = "publication",
+    archive_name: str | None = None,
 ) -> tuple[BilanPeriode, str]:
-    """Rend une période et écrase la ligne qui la couvre : le document repart de la base.
+    """Rend une période, l'archive sur disque et range le chemin sur sa ligne.
 
-    `axe` : « publication » (défaut) date le document sur la parution des articles, « collecte »
-    sur leur arrivée. Une plage sans aucun article n'est pas un document : rien n'est écrit.
+    Le document n'existe que dans le fichier : la ligne ne garde que le chemin relatif au profil, lu
+    par l'envoi email (`chemin_de_l_archive`). `axe` : « publication » (défaut) date le document sur
+    la parution des articles, « collecte » sur leur arrivée. Une plage sans aucun article n'est pas
+    un document : rien n'est écrit, ni sur disque ni en base.
     """
     eng = target_engine or default_engine
     cfg = app_settings or settings
@@ -49,11 +52,14 @@ def render_periode_html(
         contexte = contexte_periode(session, cfg.load_profile_config(), periode, axe=axe)
         bilan: BilanPeriode = contexte["bilan"]
         html = _rendu(contexte, cfg)
-        if bilan.nb_articles > 0:
-            deja = ligne_de_periode(session, periode)
-            ligne = deja or nouvelle_ligne_de_periode(session, periode)
-            ligne.contenu_html = html
-            session.commit()
+        if bilan.nb_articles == 0:
+            return bilan, html
+
+        path = archive_periode_html(periode, html, name=archive_name, app_settings=cfg)
+        deja = ligne_de_periode(session, periode)
+        ligne = deja or nouvelle_ligne_de_periode(session, periode)
+        ligne.chemin_fichier = path.relative_to(cfg.profile_dir).as_posix()
+        session.commit()
         return bilan, html
 
 
@@ -65,18 +71,24 @@ def id_ligne_rendue(periode: Periode, target_engine: Engine | None = None) -> in
         return revue.id if revue is not None else None
 
 
+def chemin_de_l_archive(
+    periode: Periode,
+    name: str | None = None,
+    app_settings: Settings | None = None,
+) -> Path:
+    """L'endroit où vit l'archive de cette période, écrite ou non : son nom porte ses bornes."""
+    cfg = app_settings or settings
+    return cfg.profile_dir.joinpath(*ARCHIVE_SUBFOLDER) / (name or nom_fichier_periode(periode))
+
+
 def archive_periode_html(
     periode: Periode,
     html: str,
     name: str | None = None,
     app_settings: Settings | None = None,
 ) -> Path:
-    """Archive un document à côté des autres : son nom porte ses deux bornes."""
-    cfg = app_settings or settings
-    filename = name or nom_fichier_periode(periode)
-
-    folder = cfg.profile_dir.joinpath(*ARCHIVE_SUBFOLDER)
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / filename
+    """Écrit un document à l'endroit dit par `chemin_de_l_archive`."""
+    path = chemin_de_l_archive(periode, name=name, app_settings=app_settings)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(html, encoding="utf-8")
     return path

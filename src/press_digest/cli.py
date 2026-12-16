@@ -23,7 +23,7 @@ from press_digest.period import Periode, jour
 from press_digest.report.context import Axe
 from press_digest.report.dates import fr_datetime, fr_intervalle, libelle_periode
 from press_digest.report.render import (
-    archive_periode_html,
+    chemin_de_l_archive,
     id_ligne_rendue,
     render_periode_html,
 )
@@ -319,9 +319,6 @@ def render(
     output: Annotated[Path, typer.Option(help="Fichier HTML de prévisualisation.")] = Path(
         "preview_revue.html"
     ),
-    archive: Annotated[
-        bool, typer.Option("--archive/--no-archive", help="Archiver dans le profil actif.")
-    ] = True,
     archive_name: Annotated[
         str | None,
         typer.Option(help="Nom du fichier d'archive (défaut: recap_<dates>.html)."),
@@ -329,9 +326,9 @@ def render(
 ) -> None:
     """Génère le document d'une journée ou d'une plage de jours (la journée en cours par défaut).
 
-    Le rendu recompose les sujets déjà analysés sans rappeler le LLM : il écrit la ligne de la
-    période rendue (`revues_presse`) et l'archive à côté des autres. Re-rendre la même période la
-    remplace ; une plage différente est sa propre ligne.
+    Le rendu recompose les sujets déjà analysés sans rappeler le LLM : il écrit l'archive dans le
+    profil actif et range son chemin sur la ligne de la période (`revues_presse`). Re-rendre la même
+    période remplace le fichier et la ligne ; une plage différente est sa propre ligne.
     """
     if date_cible is not None and (
         last is not None or date_from is not None or date_to is not None
@@ -385,7 +382,7 @@ def render(
         typer.secho(f"ERREUR — {exc}", fg=typer.colors.RED)
         raise typer.Exit(code=2) from exc
 
-    bilan, html = render_periode_html(periode, axe=axe)
+    bilan, html = render_periode_html(periode, axe=axe, archive_name=archive_name)
     nes = "arrivé" if axe == "collecte" else "publié"
     if bilan.nb_articles == 0:
         typer.secho(
@@ -406,9 +403,7 @@ def render(
             fg=typer.colors.YELLOW,
         )
     typer.echo(f"Rendu dans {output.resolve()}.")
-    if archive:
-        path = archive_periode_html(periode, html, name=archive_name)
-        typer.echo(f"Archivé dans {path}")
+    typer.echo(f"Archivé dans {chemin_de_l_archive(periode, name=archive_name)}")
 
 
 def _suggestion_derniere_periode() -> None:
@@ -462,8 +457,8 @@ def run_daily(
     )
     _afficher_bilan(bilan)
 
-    _, html = render_periode_html(periode)
-    path = archive_periode_html(periode, html)
+    render_periode_html(periode)
+    path = chemin_de_l_archive(periode)
     ligne = id_ligne_rendue(periode)
     if send and ligne is not None:
         sent = send_revue_email(ligne)
@@ -472,7 +467,7 @@ def run_daily(
             f"{'OK' if sent else 'ignoré (config manquante)'}"
         )
     else:
-        typer.echo(f"3/3 Rendu HTML enregistré sur la ligne de la période et archivé dans {path}")
+        typer.echo(f"3/3 Document archivé dans {path}, chemin rangé sur la ligne de la période")
 
 
 if __name__ == "__main__":

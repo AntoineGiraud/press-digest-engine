@@ -2,7 +2,6 @@
 
 import re
 from datetime import UTC, date, datetime
-from pathlib import Path
 
 import pytest
 from sqlalchemy.engine import Engine
@@ -183,11 +182,21 @@ def test_un_article_en_attente_compte_dans_la_periode_rendue(
 
 
 def _ligne(
-    engine: Engine, *, contenu_html: str = "", date_fin: date | None = None
+    engine: Engine,
+    app_settings: Settings,
+    *,
+    html: str = "<html>revue</html>",
+    date_fin: date | None = None,
+    archive: str = "data/revues-presse/recap_2026-12-12.html",
+    ecrire: bool = True,
 ) -> tuple[int, RevuePresse]:
-    """Une ligne d'édition rendue, telle que `render` la laisse en base."""
+    """Une ligne d'édition rendue : son chemin en base, son document sur le disque du profil."""
+    if ecrire:
+        fichier = app_settings.profile_dir / archive
+        fichier.parent.mkdir(parents=True, exist_ok=True)
+        fichier.write_text(html, encoding="utf-8")
     with Session(engine) as session:
-        revue = RevuePresse(date_edition=JOUR, date_fin=date_fin, contenu_html=contenu_html)
+        revue = RevuePresse(date_edition=JOUR, date_fin=date_fin, chemin_fichier=archive)
         session.add(revue)
         session.commit()
         assert revue.id is not None
@@ -200,7 +209,7 @@ def test_l_email_de_la_periode_date_le_sujet_et_marque_l_envoi(
     """§ 9 du cahier : l'envoi quotidien doit être vérifiable sans clé Resend."""
     from press_digest.delivery.email import email_subject, send_revue_email
 
-    revue_id, revue = _ligne(base, contenu_html="<html>revue</html>")
+    revue_id, revue = _ligne(base, app_settings)
     assert email_subject(revue, app_settings.load_profile_config()) == (
         "Revue de presse Famille & Société — le 12 déc. 2026"
     )
@@ -220,7 +229,9 @@ def test_l_email_de_la_periode_date_le_sujet_et_marque_l_envoi(
     )
 
     assert send_revue_email(revue_id, target_engine=base, app_settings=cfg) is True
-    assert envoyes[0]["to"] == ["com@afc.fr"] and "revue" in envoyes[0]["html"]
+    assert envoyes[0]["to"] == ["com@afc.fr"]
+    # Le corps envoyé vient de l'archive, plus de la base
+    assert envoyes[0]["html"] == "<html>revue</html>"
     with Session(base) as session:
         assert session.get(RevuePresse, revue_id).envoyee_le is not None
 
@@ -231,7 +242,7 @@ def test_sans_config_email_l_envoi_est_refuse_sans_ecrire(
     """`--send` sans destinataire ne doit pas marquer une édition comme envoyée."""
     from press_digest.delivery.email import send_revue_email
 
-    revue_id, _ = _ligne(base)
+    revue_id, _ = _ligne(base, app_settings)
 
     assert send_revue_email(revue_id, target_engine=base, app_settings=app_settings) is False
     with Session(base) as session:
@@ -239,18 +250,31 @@ def test_sans_config_email_l_envoi_est_refuse_sans_ecrire(
         assert revue is not None and revue.envoyee_le is None
 
 
-def test_archiver_ecrit_dans_le_profil_actif(
-    base: Engine, app_settings: Settings, tmp_path: Path
-) -> None:
-    """L'archive porte les bornes de la période, à côté des autres documents rendus."""
-    from press_digest.report.render import archive_periode_html
+def test_un_fichier_manquant_n_envoie_rien(base: Engine, app_settings: Settings) -> None:
+    """La ligne pointe un document qui n'est plus là : rien à envoyer, rien de marqué envoyé."""
+    from press_digest.delivery.email import send_revue_email
 
+    cfg = app_settings.model_copy(
+        update={"resend_api_key": "cle", "email_from": "veille@afc.fr", "email_to": "com@afc.fr"}
+    )
+    revue_id, _ = _ligne(base, cfg, ecrire=False)
+
+    assert send_revue_email(revue_id, target_engine=base, app_settings=cfg) is False
+    with Session(base) as session:
+        revue = session.get(RevuePresse, revue_id)
+        assert revue is not None and revue.envoyee_le is None
+
+
+def test_archiver_ecrit_dans_le_profil_actif(base: Engine, app_settings: Settings) -> None:
+    """Le rendu écrit l'archive aux bornes de la période et la ligne n'en garde que le chemin."""
     with Session(base) as session:
         _articles_dun_sujet(session)
 
     _, html = render_periode_html(JOURNAL, target_engine=base, app_settings=app_settings)
-    profil = Settings(_env_file=None, profile_dir=tmp_path, database_url="sqlite://")
-    path = archive_periode_html(JOURNAL, html, app_settings=profil)
 
-    assert path == tmp_path / "data" / "revues-presse" / "recap_2026-12-12.html"
+    path = app_settings.profile_dir / "data" / "revues-presse" / "recap_2026-12-12.html"
     assert path.read_text(encoding="utf-8") == html
+    with Session(base) as session:
+        revue = session.exec(select(RevuePresse)).first()
+        assert revue is not None
+    assert revue.chemin_fichier == "data/revues-presse/recap_2026-12-12.html"

@@ -88,7 +88,10 @@ class RevuePresse(SQLModel, table=True):
     # document (celle-ci se lit dans `date_edition` / `date_fin`).
     coverage_from: datetime | None = None
     coverage_to: datetime | None = None
-    contenu_html: str = ""
+    # Chemin de l'archive HTML, relatif au profil (`data/revues-presse/recap_2026-12-03.html`) :
+    # le document ne vit que sur disque. Nullable : `ensure_missing_columns` n'ajoute jamais une
+    # colonne NOT NULL à une base existante.
+    chemin_fichier: str | None = None
     envoyee_le: datetime | None = None
 
 

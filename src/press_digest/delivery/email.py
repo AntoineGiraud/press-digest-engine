@@ -1,4 +1,4 @@
-"""Envoi de l'édition par email via Resend : le rendu HTML vit dans `press_digest.report`."""
+"""Envoi de l'édition par email via Resend : le document se lit dans son archive du profil."""
 
 from datetime import UTC, datetime
 
@@ -20,6 +20,14 @@ def email_subject(revue: RevuePresse, profile_cfg: ProfileConfig) -> str:
     )
 
 
+def _document(revue: RevuePresse, app_settings: Settings) -> str | None:
+    """Le HTML rendu, lu là où le rendu l'a écrit ; chemin ou fichier absent = rien à envoyer."""
+    if not revue.chemin_fichier:
+        return None
+    fichier = app_settings.profile_dir / revue.chemin_fichier
+    return fichier.read_text(encoding="utf-8") if fichier.is_file() else None
+
+
 def send_revue_email(
     revue_id: int,
     target_engine: Engine | None = None,
@@ -35,7 +43,10 @@ def send_revue_email(
 
     with Session(eng) as session:
         revue = session.get(RevuePresse, revue_id)
-        if revue is None or not revue.contenu_html:
+        if revue is None:
+            return False
+        html = _document(revue, cfg)
+        if html is None:
             return False
 
         resp = httpx.post(
@@ -45,7 +56,7 @@ def send_revue_email(
                 "from": cfg.email_from,
                 "to": [cfg.email_to],
                 "subject": email_subject(revue, profile_cfg),
-                "html": revue.contenu_html,
+                "html": html,
             },
             timeout=15.0,
         )

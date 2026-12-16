@@ -26,7 +26,7 @@ from press_digest.db.seed import seed_from_profile
 from press_digest.period import Periode
 from press_digest.report.dates import fr_intervalle, nom_fichier_periode
 from press_digest.report.render import (
-    archive_periode_html,
+    chemin_de_l_archive,
     render_periode_html,
 )
 from press_digest.report.summary import periode_summary
@@ -260,38 +260,41 @@ def test_compteurs_sur_la_periode_selectionnee(base: Engine, app_settings: Setti
     assert "/ 6 articles retenus" not in texte
 
 
-def test_le_recap_enregistre_sa_ligne_et_s_archive_sous_sa_plage(
-    base: Engine, app_settings: Settings, tmp_path: Path
+def test_le_recap_ecrit_son_archive_et_range_son_chemin(
+    base: Engine, app_settings: Settings
 ) -> None:
-    """Une plage est sa propre ligne : les journées déjà en base restent intactes."""
+    """Une plage est sa propre ligne et son fichier : les journées déjà en base restent intactes."""
+    intact = "data/revues-presse/recap_2026-12-03.html"
     with Session(base) as session:
         theme_id, source_id = _identifiants(session)
         _article(
             session, source_id, "https://e.org/a", DEDANS, sujet=_sujet(session, theme_id, "Sujet")
         )
-        session.add(RevuePresse(date_edition=date(2026, 12, 3), contenu_html="intact"))
+        session.add(RevuePresse(date_edition=date(2026, 12, 3), chemin_fichier=intact))
         session.commit()
 
     bilan, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
 
-    profile = Settings(_env_file=None, profile_dir=tmp_path, database_url="sqlite://")
-    path = archive_periode_html(PERIODE, html, app_settings=profile)
-    assert path == tmp_path / "data" / "revues-presse" / "recap_2026-12-01_au_2026-12-07.html"
-    assert path.read_text(encoding="utf-8") == html
+    archive = app_settings.profile_dir / "data/revues-presse/recap_2026-12-01_au_2026-12-07.html"
+    assert archive == chemin_de_l_archive(PERIODE, app_settings=app_settings)
+    assert archive.read_text(encoding="utf-8") == html
 
     with Session(base) as session:
-        lignes = session.exec(select(RevuePresse)).all()
-        par_date = {(r.date_edition, r.date_fin): r.contenu_html for r in lignes}
-    assert par_date[(date(2026, 12, 3), None)] == "intact"
-    assert par_date[(date(2026, 12, 1), date(2026, 12, 7))] == html
+        par_date = {
+            (r.date_edition, r.date_fin): r.chemin_fichier
+            for r in session.exec(select(RevuePresse)).all()
+        }
+    assert par_date[(date(2026, 12, 3), None)] == intact
+    chemin_rendu = archive.relative_to(app_settings.profile_dir).as_posix()
+    assert par_date[(date(2026, 12, 1), date(2026, 12, 7))] == chemin_rendu
     assert bilan.nb_articles == 1
     assert bilan.nb_sujets == 1
 
 
-def test_rendre_deux_fois_la_meme_journee_ecrase_la_ligne(
+def test_rendre_deux_fois_la_meme_journee_ecrase_le_fichier_et_la_ligne(
     base: Engine, app_settings: Settings
 ) -> None:
-    """1 période = 1 ligne : un nouveau design ou un article récupéré remplacent le document."""
+    """1 période = 1 ligne = 1 fichier : un nouveau design remplace l'ancien au même chemin."""
     un_jour = Periode.entre_dates(date(2026, 12, 3), date(2026, 12, 3), "Europe/Paris")
     with Session(base) as session:
         theme_id, source_id = _identifiants(session)
@@ -312,20 +315,24 @@ def test_rendre_deux_fois_la_meme_journee_ecrase_la_ligne(
 
     bilan, html = render_periode_html(un_jour, target_engine=base, app_settings=app_settings)
 
+    archive = app_settings.profile_dir / "data/revues-presse/recap_2026-12-03.html"
+    assert archive.read_text(encoding="utf-8") == html != premier_html
+    assert list((app_settings.profile_dir / "data" / "revues-presse").iterdir()) == [archive]
+
     with Session(base) as session:
         lignes = session.exec(
             select(RevuePresse).where(RevuePresse.date_edition == date(2026, 12, 3))
         ).all()
 
     assert len(lignes) == 1
-    assert lignes[0].contenu_html == html != premier_html
+    assert lignes[0].chemin_fichier == archive.relative_to(app_settings.profile_dir).as_posix()
     assert "Sujet recupere plus tard" in flat(html)
     assert lignes[0].type_edition == "quotidienne" and lignes[0].date_fin is None
     assert bilan.nb_sujets == 2
 
 
 def test_une_plage_sans_article_ecrit_aucune_ligne(base: Engine, app_settings: Settings) -> None:
-    """Rien de rendable : aucune ligne créée, aucun document écrasé."""
+    """Rien de rendable : aucune ligne, aucun document, même pas un fichier vide."""
     vide = Periode.entre_dates(date(2020, 1, 1), date(2020, 1, 5), "Europe/Paris")
 
     bilan, _ = render_periode_html(vide, target_engine=base, app_settings=app_settings)
@@ -333,6 +340,7 @@ def test_une_plage_sans_article_ecrit_aucune_ligne(base: Engine, app_settings: S
     with Session(base) as session:
         assert session.exec(select(RevuePresse)).all() == []
     assert bilan.nb_articles == 0
+    assert not (app_settings.profile_dir / "data" / "revues-presse").exists()
 
 
 def test_le_recap_signale_les_articles_non_analyses(base: Engine, app_settings: Settings) -> None:
@@ -382,8 +390,9 @@ def test_les_plages_se_disent_en_francais_sans_dependre_de_la_locale() -> None:
 def _boucher_la_cli(
     monkeypatch: pytest.MonkeyPatch, app_settings: Settings, in_memory_engine: Engine
 ) -> None:
-    """La CLI parle à la base en mémoire et au profil d'exemple, pas à ceux du poste."""
+    """La CLI parle à la base en mémoire et au profil temporaire, pas à ceux du poste."""
     monkeypatch.setattr("press_digest.cli.settings", app_settings)
+    monkeypatch.setattr("press_digest.report.render.settings", app_settings)
     monkeypatch.setattr("press_digest.report.render.default_engine", in_memory_engine)
     monkeypatch.setattr("press_digest.report.summary.default_engine", in_memory_engine)
 
@@ -432,14 +441,15 @@ def test_date_unique_rend_une_journee_sans_plage(
     _boucher_la_cli(monkeypatch, app_settings, in_memory_engine)
 
     sortie = tmp_path / "recap.html"
-    resultat = CliRunner().invoke(
-        app,
-        ["render", "--date", "2026-12-03", "--output", str(sortie), "--no-archive"],
-    )
+    resultat = CliRunner().invoke(app, ["render", "--date", "2026-12-03", "--output", str(sortie)])
 
     assert resultat.exit_code == 0, resultat.stdout
     assert "Le 3 déc. 2026 : 1 article(s) publié(s), 1 sujet(s) retenu(s)." in resultat.stdout
     assert "le 3 déc. 2026" in flat(sortie.read_text(encoding="utf-8"))
+    # L'archive n'est plus une option : le rendu l'écrit et le CLI le dit
+    archive = app_settings.profile_dir / "data" / "revues-presse" / "recap_2026-12-03.html"
+    assert archive.read_text(encoding="utf-8") == sortie.read_text(encoding="utf-8")
+    assert "Archivé dans" in resultat.stdout
 
 
 def test_from_sans_to_couvre_jusqua_aujourdhui(
@@ -459,14 +469,7 @@ def test_from_sans_to_couvre_jusqua_aujourdhui(
     sortie = tmp_path / "recap.html"
     resultat = CliRunner().invoke(
         app,
-        [
-            "render",
-            "--from",
-            str(aujourdhui - timedelta(days=6)),
-            "--output",
-            str(sortie),
-            "--no-archive",
-        ],
+        ["render", "--from", str(aujourdhui - timedelta(days=6)), "--output", str(sortie)],
     )
 
     assert resultat.exit_code == 0, resultat.stdout
@@ -481,7 +484,7 @@ def test_from_en_avenir_refuse_car_la_fin_vaut_aujourdhui(
 
     resultat = CliRunner().invoke(
         app,
-        ["render", "--from", str(datetime.now(UTC).date() + timedelta(days=10)), "--no-archive"],
+        ["render", "--from", str(datetime.now(UTC).date() + timedelta(days=10))],
     )
 
     assert resultat.exit_code == 2
@@ -581,10 +584,7 @@ def test_une_journee_non_analysee_ne_se_dit_pas_vide(
     _boucher_la_cli(monkeypatch, app_settings, in_memory_engine)
 
     sortie = tmp_path / "recap.html"
-    resultat = CliRunner().invoke(
-        app,
-        ["render", "--date", "2026-12-03", "--output", str(sortie), "--no-archive"],
-    )
+    resultat = CliRunner().invoke(app, ["render", "--date", "2026-12-03", "--output", str(sortie)])
 
     assert resultat.exit_code == 0, resultat.stdout
     assert "0 sujet(s) retenu(s)" in resultat.stdout

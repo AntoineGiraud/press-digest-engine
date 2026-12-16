@@ -29,6 +29,8 @@ htmlcov/
 *.pdf
 data/*
 !data/.gitkeep
+*.db-journal
+
 
 # Éditeurs & OS
 .vscode/

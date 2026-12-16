@@ -1,0 +1,1744 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="utf-8" />
+    <title>Revue de presse Famille &amp; Société — du 14 au 16 déc. 2026</title>
+    <style>
+        /* Une carte pliée ou dépliée à la main fait exception au mode global */
+        body.compact-mode .sujet-card:not(.is-open) .sujet-detail,
+        body:not(.compact-mode) .sujet-card.is-closed .sujet-detail {
+            display: none;
+        }
+
+        .sujet-head {
+            cursor: pointer;
+        }
+
+        .sujet-toggle {
+            transform: rotate(90deg);
+            transition: transform .15s ease;
+        }
+
+        body.compact-mode .sujet-card:not(.is-open) .sujet-toggle,
+        body:not(.compact-mode) .sujet-card.is-closed .sujet-toggle {
+            transform: none;
+        }
+
+        .sujet-head:hover .sujet-toggle {
+            color: #475569 !important;
+        }
+
+        /* La pastille active prend la couleur de la famille qu'elle porte (`--chip`) ; `!important`
+           parce qu'elle porte le reste de son style en ligne, pour les clients mail sans CSS */
+        .chip.is-active {
+            background: var(--chip, #0f172a) !important;
+            border-color: var(--chip, #0f172a) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 0 2px rgba(15, 23, 42, .22);
+        }
+
+        .chip.is-active::before {
+            content: "✓\00a0\00a0";
+        }
+
+        .chip:not(.is-active):hover {
+            background: #e2e8f0 !important;
+            border-color: #94a3b8 !important;
+        }
+
+        .copy-btn:hover {
+            background: #e2e8f0 !important;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        @media print {
+            body {
+                background: #ffffff !important;
+                padding: 0 !important;
+            }
+
+            .no-print {
+                display: none !important;
+            }
+
+            .sujet-card,
+            .opp-card {
+                break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+
+<body
+    style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #1e293b; background: #f8fafc; margin: 0; padding: 24px 12px; line-height: 1.55;">
+    <div
+        style="max-width: 760px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+
+        <!-- EN-TÊTE : l'identité du document ; la période n'est dite qu'une fois, dans la synthèse -->
+        <div style="background: #1E3A5F; color: #ffffff; padding: 24px 28px;">
+            <h1 style="margin: 0; font-size: 22px; font-weight: 700;">
+                Revue de presse Famille &amp; Société
+                <span style="margin: 6px 0 0; font-size: 14px; opacity: 0.9;">
+                    
+                     du 14 au 16 déc. 2026 → 3 j
+                    
+                </span>
+            </h1>
+        </div>
+
+        <div style="padding: 20px 28px 28px;">
+
+            <!-- BARRE DE SYNTHÈSE (KPI) + OUTILS DE FILTRAGE -->
+            
+            <div
+                style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; font-size: 13px;">
+                <div style="margin-bottom: 6px; color: #0f172a;">
+                    <strong>Synthèse</strong> 12 / 22 articles retenus sur 4 sources
+                    →
+                    <strong>11 sujet(s)</strong>
+                </div>
+
+                
+
+                <div style="color: #475569; font-size: 12px;">
+                    
+                    <span
+                        style="display: inline-block; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px 8px; margin-right: 6px; margin-top: 4px;">
+                        <strong>Institution</strong> : 2/2
+                    </span>
+                    
+                    <span
+                        style="display: inline-block; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px 8px; margin-right: 6px; margin-top: 4px;">
+                        <strong>Presse</strong> : 10/20
+                    </span>
+                    
+                </div>
+
+                
+                <div class="no-print"
+                    style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #cbd5e1; font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+                    <button type="button" class="chip chip-prio" data-filter-prio="all"
+                        title="Tout réafficher"
+                        style="cursor: pointer; --chip: #0f172a; border: 1px solid #475569; background: #ffffff; color: #475569; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700;">
+                        Tous (11)
+                    </button>
+                    
+                    
+                    
+                    <button type="button" class="chip chip-prio" data-filter-prio="1"
+                        style="cursor: pointer; --chip: #dc2626; border: 1px solid #dc2626; background: #ffffff; color: #dc2626; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700;">
+                        P1 (5)
+                    </button>
+                    
+                    
+                    
+                    
+                    <button type="button" class="chip chip-prio" data-filter-prio="2"
+                        style="cursor: pointer; --chip: #d97706; border: 1px solid #d97706; background: #ffffff; color: #d97706; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700;">
+                        P2 (2)
+                    </button>
+                    
+                    
+                    
+                    
+                    <button type="button" class="chip chip-prio" data-filter-prio="3"
+                        style="cursor: pointer; --chip: #475569; border: 1px solid #475569; background: #ffffff; color: #475569; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700;">
+                        P3 (4)
+                    </button>
+                    
+                    
+                    
+                    
+                    <span id="filter-count" style="font-size: 11px; color: #475569; font-weight: 600;"></span>
+                    <input id="search-input" type="search" placeholder="Filtrer par mot-clé..."
+                        style="margin-left: auto; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 10px; font-size: 12px; width: 175px; background: #ffffff; color: #0f172a;" />
+
+                    <button id="compact-toggle" type="button"
+                        style="cursor: pointer; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: 600;">
+                        Vue compacte
+                    </button>
+                </div>
+                
+            </div>
+            
+
+            <!-- SOMMAIRE RAPIDE -->
+            <div class="no-print"
+                style="margin-bottom: 22px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                <span style="color: #64748b; font-weight: 600;">Accès rapide :</span>
+                
+                
+                <button type="button" class="chip" data-filter-theme="Politique familiale"
+                    title="Ne garder que ce thème"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: #1E3A5F; color: #1E3A5F; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px;">
+                    Politique familiale (2)
+                </button>
+                
+                
+                
+                <button type="button" class="chip" data-filter-theme="Conjugalité et parentalité"
+                    title="Ne garder que ce thème"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: #1E3A5F; color: #1E3A5F; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px;">
+                    Conjugalité et parentalité (3)
+                </button>
+                
+                
+                
+                <button type="button" class="chip" data-filter-theme="Économie et pouvoir d&#39;achat"
+                    title="Ne garder que ce thème"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: #1E3A5F; color: #1E3A5F; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px;">
+                    Économie et pouvoir d&#39;achat (1)
+                </button>
+                
+                
+                
+                
+                
+                <button type="button" class="chip" data-filter-theme="Éducation"
+                    title="Ne garder que ce thème"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: #1E3A5F; color: #1E3A5F; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px;">
+                    Éducation (2)
+                </button>
+                
+                
+                
+                
+                
+                <button type="button" class="chip" data-filter-section="opportunites"
+                    title="N'afficher que les opportunités de communication"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: #C87D28; color: #C87D28; background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 2px 8px; font-weight: 600;">
+                    Opportunités (6)
+                </button>
+                
+                
+                <button type="button" class="chip" data-filter-section="etudes"
+                    title="N'afficher que la rubrique études"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: #1E3A5F; color: #1E3A5F; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px;">
+                    Études (2)
+                </button>
+                
+                
+                <button type="button" class="chip" data-filter-section="veille"
+                    title="N'afficher que la rubrique veille associative"
+                    style="cursor: pointer; font: inherit; font-size: 12px; --chip: #1E3A5F; color: #1E3A5F; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px 8px;">
+                    Veille de l&#39;écosystème associatif et études (1)
+                </button>
+                
+            </div>
+
+            <!-- MACROS -->
+            
+
+            
+
+            
+
+            <!-- LES INFOS PRIORITAIRES DU JOUR (§ 5.1) : une annonce avec ancres, pas un résumé bis -->
+            
+            <div id="a-la-une" data-block="une"
+                style="border: 1px solid #C87D28; border-radius: 8px; padding: 12px 14px; margin: 22px 0 4px; background: #fffbeb;">
+                <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #C87D28; margin-bottom: 8px;">
+                    Les informations prioritaires du jour
+                </div>
+                <ol style="margin: 0; padding-left: 20px; font-size: 13.5px; color: #0f172a;">
+                    
+                    <li class="une-item" data-theme="Politique familiale" data-section="une"
+                        data-prio="1"
+                        style="margin-bottom: 6px;">
+                        <a href="#sujet-1" data-une style="color: #0f172a; text-decoration: none; font-weight: 600;">
+                            <span
+                style="display: inline-block; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P1</span>Marion Wagon : le décret FNAEG publié et applicable
+                        </a>
+                        <span style="color: #64748b; font-size: 12px;">
+                            — Franceinfo Société, 15/12
+                        </span>
+                        <div style="color: #475569; font-size: 12.5px;">Publication institutionnelle majeure avec effet immédiat sur la possibilité de comparaisons ADN pour les familles et les magistrats.</div>
+                    </li>
+                    
+                    <li class="une-item" data-theme="Économie et pouvoir d&#39;achat" data-section="une"
+                        data-prio="1"
+                        style="margin-bottom: 6px;">
+                        <a href="#sujet-2" data-une style="color: #0f172a; text-decoration: none; font-weight: 600;">
+                            <span
+                style="display: inline-block; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P1</span>Prime de Noël : versement à 2,3 millions de bénéficiaires
+                        </a>
+                        <span style="color: #64748b; font-size: 12px;">
+                            — Franceinfo Société, 15/12
+                        </span>
+                        <div style="color: #475569; font-size: 12.5px;">Le versement démarre le jour même et produit un effet budgétaire immédiat et large sur les foyers modestes.</div>
+                    </li>
+                    
+                    <li class="une-item" data-theme="Éducation" data-section="une"
+                        data-prio="1"
+                        style="margin-bottom: 6px;">
+                        <a href="#sujet-3" data-une style="color: #0f172a; text-decoration: none; font-weight: 600;">
+                            <span
+                style="display: inline-block; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P1</span>Peluches à intelligence artificielle : alertes avant Noël
+                        </a>
+                        <span style="color: #64748b; font-size: 12px;">
+                            — Franceinfo Société, 15/12
+                        </span>
+                        <div style="color: #475569; font-size: 12.5px;">La fenêtre d&#39;achat précède Noël et les garde-fous européens n&#39;interviendraient qu&#39;en 2028, ce qui rend la question actionnable immédiatement.</div>
+                    </li>
+                    
+                    <li class="une-item" data-theme="Politique familiale" data-section="une"
+                        data-prio="1"
+                        style="margin-bottom: 6px;">
+                        <a href="#sujet-8" data-une style="color: #0f172a; text-decoration: none; font-weight: 600;">
+                            <span
+                style="display: inline-block; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P1</span>Un PTZ parentalité ciblant les propriétaires prévu dans le budget 2027
+                        </a>
+                        <span style="color: #64748b; font-size: 12px;">
+                            — Franceinfo Société, 15/12
+                        </span>
+                        <div style="color: #475569; font-size: 12.5px;">Annonce de projet de mesure dans le budget, effet direct attendu sur la capacité d&#39;emprunt et le choix de logement des familles.</div>
+                    </li>
+                    
+                </ol>
+            </div>
+            
+
+            <!-- PAR THÉMATIQUE -->
+            
+            <section class="theme-section" data-block="theme" id="theme-1"
+                data-has-items="true">
+                <h2
+                    style="color: #1E3A5F; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    Politique familiale
+                </h2>
+
+                
+                
+                
+            <div id="sujet-1" class="sujet-card" data-prio="1"
+                data-theme="Politique familiale" data-section="theme"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #dc2626; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-1"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P1</span>Marion Wagon : le décret FNAEG publié et applicable
+                        
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P1] Marion Wagon : le décret FNAEG publié et applicable
+Un décret publié au Journal officiel le 15 décembre 2026 permet à la justice d&#39;inscrire au fichier national automatisé des empreintes génétiques l&#39;ADN de victimes de crimes non élucidés ou celui de leurs proches, avec leur accord.
+Le texte, daté du 14 décembre et signé par le Premier ministre Sébastien Lecornu, entre en vigueur mercredi 16 décembre, selon Franceinfo Société, 15 décembre 2026.
+Il permet de comparer l&#39;ADN de Marion Wagon, disparue à Agen en 1996, à des ADN relevés sur des scènes de crime, selon le même article.
+Une disposition votée dans la loi pour la confiance dans l&#39;institution judiciaire de décembre 2021 restait sans décret d&#39;application, précise Franceinfo Société.
+Le père de Marion Wagon, Michel Wagon, avait saisi Emmanuel Macron après des courriers adressés aux ministres de la Justice et de l&#39;Intérieur ainsi qu&#39;au Premier ministre, selon le média.
+L&#39;enquête a été reprise en 2022 par le pôle cold cases du parquet de Nanterre et de nouvelles fouilles ont eu lieu début décembre à Sérignac-sur-Garonne, ajoute le média.
+Source : https://www.franceinfo.fr/faits-divers/affaire-marion-wagon-ce-que-change-la-publication-du-decret-tant-attendu-par-les-parents-de-l-enfant-disparue-en-1996_8329860.html#xtor=RSS-3-%5Bsociete%5D" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-1">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">Un décret publié au Journal officiel le 15 décembre 2026 permet à la justice d&#39;inscrire au fichier national automatisé des empreintes génétiques l&#39;ADN de victimes de crimes non élucidés ou celui de leurs proches, avec leur accord.
+Le texte, daté du 14 décembre et signé par le Premier ministre Sébastien Lecornu, entre en vigueur mercredi 16 décembre, selon Franceinfo Société, 15 décembre 2026.
+Il permet de comparer l&#39;ADN de Marion Wagon, disparue à Agen en 1996, à des ADN relevés sur des scènes de crime, selon le même article.
+Une disposition votée dans la loi pour la confiance dans l&#39;institution judiciaire de décembre 2021 restait sans décret d&#39;application, précise Franceinfo Société.
+Le père de Marion Wagon, Michel Wagon, avait saisi Emmanuel Macron après des courriers adressés aux ministres de la Justice et de l&#39;Intérieur ainsi qu&#39;au Premier ministre, selon le média.
+L&#39;enquête a été reprise en 2022 par le pôle cold cases du parquet de Nanterre et de nouvelles fouilles ont eu lieu début décembre à Sérignac-sur-Garonne, ajoute le média.</p>
+
+                    
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: #475569;">
+                        <strong>Méthodologie :</strong> Publication institutionnelle: décret publié au Journal officiel le 15 décembre 2026 et daté du 14 décembre 2026.
+                    </p>
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> Publication du décret: 15 décembre 2026; entrée en vigueur: 16 décembre 2026; loi votée: décembre 2021; disparition: 14 novembre 1996; reprise de l&#39;enquête: 2022; 800 prélèvements; source: Franceinfo Société, 15 décembre 2026
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> Les familles de victimes de crimes non élucidés peuvent désormais espérer une comparaison ADN plus directe via le FNAEG; une décision institutionnelle datée et applicable est disponible pour interpeler le ministère de la Justice et le parquet.
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+                    <p style="margin: 6px 0 0; font-size: 12.5px; color: #b45309;">⚠ Le calendrier opérationnel de la mesure et les conditions concrètes de comparaisons ADN ne sont pas détaillés dans l&#39;extrait.</p>
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ Franceinfo Société (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/faits-divers/affaire-marion-wagon-ce-que-change-la-publication-du-decret-tant-attendu-par-les-parents-de-l-enfant-disparue-en-1996_8329860.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                Affaire Marion Wagon : ce que change la publication du décret tant attendu par les parents de l&#39;enfant disparue en 1996 ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            <div id="sujet-8" class="sujet-card" data-prio="1"
+                data-theme="Politique familiale" data-section="theme"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #dc2626; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-8"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P1</span>Un PTZ parentalité ciblant les propriétaires prévu dans le budget 2027
+                        
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P1] Un PTZ parentalité ciblant les propriétaires prévu dans le budget 2027
+Franceinfo présente un &#34;PTZ parentalité&#34; inscrit dans le projet de budget 2027. Il concernerait les ménages déjà propriétaires, à la différence du PTZ classique réservé aux primo-accédants. Les exemples de Paris et le constat de Meilleurtaux rappellent la hausse de l&#39;ordre de 5 à 6% par an des prix et la difficulté à agrandir le logement quand la famille s&#39;agrandit. L&#39;article souligne toutefois le risque d&#39;insuffisance face au niveau de l&#39;offre et des salaires.
+Source : https://www.franceinfo.fr/economie/immobilier/reportage-c-est-impossible-d-acheter-plus-grand-le-ptz-parentalite-sera-t-il-suffisant-pour-aider-les-familles-face-aux-prix-de-l-immobilier_8329317.html#xtor=RSS-3-%5Bsociete%5D" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-8">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">Franceinfo présente un &#34;PTZ parentalité&#34; inscrit dans le projet de budget 2027. Il concernerait les ménages déjà propriétaires, à la différence du PTZ classique réservé aux primo-accédants. Les exemples de Paris et le constat de Meilleurtaux rappellent la hausse de l&#39;ordre de 5 à 6% par an des prix et la difficulté à agrandir le logement quand la famille s&#39;agrandit. L&#39;article souligne toutefois le risque d&#39;insuffisance face au niveau de l&#39;offre et des salaires.</p>
+
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> +5 à 6% de hausse annuelle des prix sur une période longue, selon Meilleurtaux; 1 000 euros mensuels pour 35 à 45 m² selon les villes, même source
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> Foyers souhaitant passer d&#39;un petit logement à un logement familial, notamment dans les grandes villes
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ Franceinfo Société (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/economie/immobilier/reportage-c-est-impossible-d-acheter-plus-grand-le-ptz-parentalite-sera-t-il-suffisant-pour-aider-les-familles-face-aux-prix-de-l-immobilier_8329317.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                REPORTAGE. &#34;C&#39;est impossible d&#39;acheter plus grand&#34; : le PTZ parentalité sera-t-il suffisant pour aider les familles face aux prix de l&#39;immobilier ? ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            </section>
+            
+            <section class="theme-section" data-block="theme" id="theme-2"
+                data-has-items="true">
+                <h2
+                    style="color: #1E3A5F; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    Conjugalité et parentalité
+                </h2>
+
+                
+                
+                
+            <div id="sujet-5" class="sujet-card" data-prio="3"
+                data-theme="Conjugalité et parentalité" data-section="theme"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #cbd5e1; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-5"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #475569; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P3</span>Japon : la ville d&#39;Amagasaki fait appel sur un mariage lesbien célébré en France
+                        
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P3] Japon : la ville d&#39;Amagasaki fait appel sur un mariage lesbien célébré en France
+La ville d&#39;Amagasaki a fait appel, mardi 15 décembre, d&#39;une décision d&#39;un tribunal aux affaires familiales de Hyogo, selon Franceinfo Société.
+Ce tribunal avait ordonné début décembre à la ville d&#39;accepter le certificat de mariage de deux femmes mariées en France en 2018, selon le même article.
+La Japonaise Rei Watanabe et la Française Coralie Prosper avaient saisi le tribunal en 2025 après un refus d&#39;enregistrement par la commune, ajoute Franceinfo Société.
+Le maire d&#39;Amagasaki, Shin Matsumoto, justifie l&#39;appel par des répercussions administratives sur les registres d&#39;état civil, gérés de manière uniforme à l&#39;échelle nationale, selon le média.
+Le Japon est le seul pays du G7 à ne pas reconnaître légalement les unions entre personnes de même sexe, rappelle Franceinfo Société.
+Le parti conservateur au pouvoir défend les valeurs familiales traditionnelles et la Première ministre Sanae Takaichi s&#39;oppose aux unions entre personnes de même sexe, selon le même article.
+Source : https://www.franceinfo.fr/monde/japon/une-ville-japonaise-fait-appel-de-la-reconnaissance-du-mariage-d-un-couple-lesbien-celebre-en-france_8330058.html#xtor=RSS-3-%5Bsociete%5D" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-5">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">La ville d&#39;Amagasaki a fait appel, mardi 15 décembre, d&#39;une décision d&#39;un tribunal aux affaires familiales de Hyogo, selon Franceinfo Société.
+Ce tribunal avait ordonné début décembre à la ville d&#39;accepter le certificat de mariage de deux femmes mariées en France en 2018, selon le même article.
+La Japonaise Rei Watanabe et la Française Coralie Prosper avaient saisi le tribunal en 2025 après un refus d&#39;enregistrement par la commune, ajoute Franceinfo Société.
+Le maire d&#39;Amagasaki, Shin Matsumoto, justifie l&#39;appel par des répercussions administratives sur les registres d&#39;état civil, gérés de manière uniforme à l&#39;échelle nationale, selon le média.
+Le Japon est le seul pays du G7 à ne pas reconnaître légalement les unions entre personnes de même sexe, rappelle Franceinfo Société.
+Le parti conservateur au pouvoir défend les valeurs familiales traditionnelles et la Première ministre Sanae Takaichi s&#39;oppose aux unions entre personnes de même sexe, selon le même article.</p>
+
+                    
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: #475569;">
+                        <strong>Méthodologie :</strong> Décision de justice et appel municipal rapportés par un média; décisions non reproduites dans l&#39;extrait.
+                    </p>
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> Mariage célébré en France: 2018; saisine du tribunal: 2025; appel: 15 décembre 2026; Japon: seul pays du G7 sans reconnaissance légale des unions de même sexe; source: Franceinfo Société, 15 décembre 2026
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> Pour les couples internationaux ou franco-japonais, cette affaire éclaire les conditions de reconnaissance des mariages célébrés en France à l&#39;étranger; elle peut nourrir un plaidoyer sur la protection juridique des couples.
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+                    <p style="margin: 6px 0 0; font-size: 12.5px; color: #b45309;">⚠ La portée administrative exacte de l&#39;appel pour les démarches des deux femmes n&#39;est pas détaillée dans l&#39;extrait.</p>
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ Franceinfo Société (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/monde/japon/une-ville-japonaise-fait-appel-de-la-reconnaissance-du-mariage-d-un-couple-lesbien-celebre-en-france_8330058.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                Une ville japonaise refuse de reconnaître le mariage d&#39;un couple lesbien célébré en France, et fait appel d&#39;une décision de justice ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            <div id="sujet-6" class="sujet-card" data-prio="3"
+                data-theme="Conjugalité et parentalité" data-section="theme"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #cbd5e1; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-6"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #475569; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P3</span>Fleury-Mérogis : une surveillante tuée et deux enfants présents au domicile
+                        
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P3] Fleury-Mérogis : une surveillante tuée et deux enfants présents au domicile
+Une surveillante pénitentiaire de Fleury-Mérogis est morte dans la nuit du lundi 14 au mardi 15 décembre après avoir reçu plusieurs coups de couteau à son logement de fonction, selon Franceinfo Société.
+Son compagnon, capitaine pénitentiaire travaillant dans le même centre pénitentiaire, a été placé en garde à vue, selon le média.
+Le parquet d&#39;Évry dirige l&#39;enquête, ajoute Franceinfo Société.
+Le ministre de la Justice Gérald Darmanin déclare que les enquêteurs privilégient à ce stade un féminicide et mentionne une cellule psychologique activée pour les collègues de la victime, selon le média.
+La section locale Ufap-Unsa Justice rapporte que la victime avait annoncé à son compagnon son intention de le quitter et décrit l&#39;homme comme possessif et jaloux, selon le reportage.
+L&#39;organisation syndicale indique que deux enfants se trouvaient au domicile au moment des faits, ajoute Franceinfo Société.
+Source : https://www.franceinfo.fr/faits-divers/une-surveillante-de-fleury-merogis-tuee-a-coups-de-couteau-son-compagnon-place-en-garde-a-vue_8329959.html#xtor=RSS-3-%5Bsociete%5D" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-6">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">Une surveillante pénitentiaire de Fleury-Mérogis est morte dans la nuit du lundi 14 au mardi 15 décembre après avoir reçu plusieurs coups de couteau à son logement de fonction, selon Franceinfo Société.
+Son compagnon, capitaine pénitentiaire travaillant dans le même centre pénitentiaire, a été placé en garde à vue, selon le média.
+Le parquet d&#39;Évry dirige l&#39;enquête, ajoute Franceinfo Société.
+Le ministre de la Justice Gérald Darmanin déclare que les enquêteurs privilégient à ce stade un féminicide et mentionne une cellule psychologique activée pour les collègues de la victime, selon le média.
+La section locale Ufap-Unsa Justice rapporte que la victime avait annoncé à son compagnon son intention de le quitter et décrit l&#39;homme comme possessif et jaloux, selon le reportage.
+L&#39;organisation syndicale indique que deux enfants se trouvaient au domicile au moment des faits, ajoute Franceinfo Société.</p>
+
+                    
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: #475569;">
+                        <strong>Méthodologie :</strong> Enquête judiciaire dirigée par le parquet d&#39;Évry; informations rapportées par Franceinfo Société, une source proche de l&#39;enquête et le syndicat Ufap-Unsa Justice.
+                    </p>
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> Fait: nuit du 14 au 15 décembre 2026; enfants au domicile: 19 mois et 4 ans; source: Franceinfo Société, 15 décembre 2026
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> Le cas expose des enfants à un féminicide ou à une tentative dans un contexte de séparation; il peut servir d&#39;appui pour demander un suivi des situations de contrôle et de violence dans le couple et une prise en charge des enfants.
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+                    <p style="margin: 6px 0 0; font-size: 12.5px; color: #b45309;">⚠ Le mobile et la qualification judiciaire ne sont pas définitivement confirmés; les enquêteurs privilégient à ce stade un féminicide.</p>
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ Franceinfo Société (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/faits-divers/une-surveillante-de-fleury-merogis-tuee-a-coups-de-couteau-son-compagnon-place-en-garde-a-vue_8329959.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                Une surveillante de la prison de Fleury-Mérogis tuée à coups de couteau à son domicile, son compagnon placé en garde à vue ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            <div id="sujet-7" class="sujet-card" data-prio="3"
+                data-theme="Conjugalité et parentalité" data-section="theme"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #cbd5e1; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-7"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #475569; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P3</span>Paris : une tentative de féminicide suivie d&#39;un suicide de l&#39;assaillant
+                        
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P3] Paris : une tentative de féminicide suivie d&#39;un suicide de l&#39;assaillant
+Un homme a tiré à plusieurs reprises sur sa compagne lundi 14 décembre vers 22 heures dans le 10e arrondissement de Paris, sans la blesser, selon Franceinfo Société.
+La victime a sauté du premier étage puis a trouvé refuge chez un restaurateur, selon Franceinfo Société.
+Lors de la fuite, le tireur a croisé une patrouille de police; un policier a été légèrement blessé au visage et aux poignets, selon le média.
+Une passante a également été touchée par des éclats, ajoute Franceinfo Société.
+Le suspect a été retrouvé mort dans son véhicule; il se serait donné la mort, selon l&#39;article.
+L&#39;article mentionne un différend conjugal à l&#39;origine des faits, selon Franceinfo Société.
+Source : https://www.franceinfo.fr/faits-divers/policier-blesse-par-balles-a-paris-le-tireur-retrouve-mort-dans-son-vehicule-apres-avoir-agresse-sa-compagne_8330049.html#xtor=RSS-3-%5Bsociete%5D" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-7">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">Un homme a tiré à plusieurs reprises sur sa compagne lundi 14 décembre vers 22 heures dans le 10e arrondissement de Paris, sans la blesser, selon Franceinfo Société.
+La victime a sauté du premier étage puis a trouvé refuge chez un restaurateur, selon Franceinfo Société.
+Lors de la fuite, le tireur a croisé une patrouille de police; un policier a été légèrement blessé au visage et aux poignets, selon le média.
+Une passante a également été touchée par des éclats, ajoute Franceinfo Société.
+Le suspect a été retrouvé mort dans son véhicule; il se serait donné la mort, selon l&#39;article.
+L&#39;article mentionne un différend conjugal à l&#39;origine des faits, selon Franceinfo Société.</p>
+
+                    
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: #475569;">
+                        <strong>Méthodologie :</strong> Faits rapportés par Franceinfo Société d&#39;après témoignages et sources proches de l&#39;enquête; aucune expertise publiée dans l&#39;extrait.
+                    </p>
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> Fait: lundi 14 décembre 2026 vers 22 h; 1 policier légèrement blessé; 1 passante touchée; source: Franceinfo Société, 15 décembre 2026
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> Cet épisode confirme qu&#39;une séparation ou un différend conjugal peut devenir un risque vital immédiat; il peut appuyer des demandes de protection renforcée et de repérage précoce des situations de contrôle.
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+                    <p style="margin: 6px 0 0; font-size: 12.5px; color: #b45309;">⚠ La mort de l&#39;assaillant et la qualification pénale restent à confirmer; l&#39;extrait indique une mort par suicide probable.</p>
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ Franceinfo Société (2)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 5px;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/faits-divers/policier-blesse-par-balles-a-paris-le-tireur-retrouve-mort-dans-son-vehicule-apres-avoir-agresse-sa-compagne_8330049.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                Policier blessé par balles à Paris : le tireur retrouvé mort dans son véhicule après avoir agressé sa compagne ↗
+                            </a>
+                        </li>
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/societe/feminicides/un-homme-se-suicide-apres-une-tentative-de-feminicide-a-paris_8329851.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                Un homme se suicide après une tentative de féminicide à Paris ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            </section>
+            
+            <section class="theme-section" data-block="theme" id="theme-3"
+                data-has-items="true">
+                <h2
+                    style="color: #1E3A5F; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    Économie et pouvoir d&#39;achat
+                </h2>
+
+                
+                
+                
+            <div id="sujet-2" class="sujet-card" data-prio="1"
+                data-theme="Économie et pouvoir d&#39;achat" data-section="theme"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #dc2626; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-2"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P1</span>Prime de Noël : versement à 2,3 millions de bénéficiaires
+                        
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P1] Prime de Noël : versement à 2,3 millions de bénéficiaires
+La prime de Noël est versée à partir du mardi 15 décembre 2026 à quelque 2,3 millions de bénéficiaires, selon Franceinfo Société.
+Elle est versée automatiquement par la CAF, la Mutualité sociale agricole et France Travail aux bénéficiaires de certains minima sociaux, selon le même article.
+Les montants cités par Franceinfo Société sont de 152,45 euros pour une personne seule et de 320,15 euros pour un couple avec deux enfants.
+Un foyer de quatre enfants cité par l&#39;article touchera plus de 442 euros, selon le média.
+Cette aide, reconduite chaque année depuis bientôt 30 ans, n&#39;a pas été revalorisée depuis 1998, selon Franceinfo Société.
+Elle intervient avant les fêtes de fin d&#39;année pour des ménages qui décrivent un budget restreint, selon les bénéficiaires cités par le média.
+Source : https://www.franceinfo.fr/economie/pouvoir-achat/c-est-notre-prime-de-survie-la-prime-de-noel-versee-a-2-3-millions-de-beneficiaires-des-ce-mardi_8330013.html#xtor=RSS-3-%5Bsociete%5D" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-2">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">La prime de Noël est versée à partir du mardi 15 décembre 2026 à quelque 2,3 millions de bénéficiaires, selon Franceinfo Société.
+Elle est versée automatiquement par la CAF, la Mutualité sociale agricole et France Travail aux bénéficiaires de certains minima sociaux, selon le même article.
+Les montants cités par Franceinfo Société sont de 152,45 euros pour une personne seule et de 320,15 euros pour un couple avec deux enfants.
+Un foyer de quatre enfants cité par l&#39;article touchera plus de 442 euros, selon le média.
+Cette aide, reconduite chaque année depuis bientôt 30 ans, n&#39;a pas été revalorisée depuis 1998, selon Franceinfo Société.
+Elle intervient avant les fêtes de fin d&#39;année pour des ménages qui décrivent un budget restreint, selon les bénéficiaires cités par le média.</p>
+
+                    
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: #475569;">
+                        <strong>Méthodologie :</strong> Données reprises par un média; source des versements citée dans l&#39;extrait: CAF, Mutualité sociale agricole et France Travail.
+                    </p>
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> 2,3 millions de bénéficiaires; 152,45 euros pour une personne seule; 320,15 euros pour un couple avec deux enfants; plus de 442 euros pour un foyer de quatre enfants; montant inchangé depuis 1998; sources: Franceinfo Société, 15 décembre 2026
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> L&#39;aide modifie immédiatement la trésorerie de 2,3 millions de bénéficiaires modestes avant Noël; les montants peuvent être opposés aux organismes verseurs et aux décideurs pour réclamer une revalorisation.
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+                    <p style="margin: 6px 0 0; font-size: 12.5px; color: #b45309;">⚠ Les montants sont cités par un média et non par une grille officielle complète dans l&#39;extrait.</p>
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ Franceinfo Société (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/economie/pouvoir-achat/c-est-notre-prime-de-survie-la-prime-de-noel-versee-a-2-3-millions-de-beneficiaires-des-ce-mardi_8330013.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                &#34;C&#39;est notre prime de survie&#34; : la prime de Noël versée à 2,3 millions de bénéficiaires dès ce mardi ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            </section>
+            
+            <section class="theme-section" data-block="theme" id="theme-4"
+                data-has-items="false">
+                <h2
+                    style="color: #1E3A5F; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    Consommation et vie quotidienne
+                </h2>
+
+                
+                <p class="empty-msg" style="color: #94a3b8; font-size: 13px; font-style: italic; margin: 0;">
+                    Aucune actualité nouvelle retenue sur la période.
+                </p>
+                
+            </section>
+            
+            <section class="theme-section" data-block="theme" id="theme-5"
+                data-has-items="true">
+                <h2
+                    style="color: #1E3A5F; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    Éducation
+                </h2>
+
+                
+                
+                
+            <div id="sujet-3" class="sujet-card" data-prio="1"
+                data-theme="Éducation" data-section="theme"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #dc2626; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-3"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P1</span>Peluches à intelligence artificielle : alertes avant Noël
+                        
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P1] Peluches à intelligence artificielle : alertes avant Noël
+Des peluches dotées d&#39;intelligence artificielle sont proposées dès cinq ans pour Noël, selon Franceinfo Société, 15 décembre 2026.
+Des tests réalisés par 150 associations anglo-saxonnes ont révélé des réponses inappropriées de certains de ces jouets, selon le reportage.
+Les produits peuvent évoquer le suicide, les médicaments ou la fabrication des bébés, selon les associations citées par le média.
+Inès Legendre, de l&#39;association e-Enfance 3018, pointe l&#39;enregistrement continu après les conversations et un risque pour les données personnelles des mineurs, selon Franceinfo Société.
+Amazon a retiré une partie de ces produits et New York ainsi que la Californie interdisent la vente de tous les jouets à intelligence artificielle, selon le média.
+En Europe, les réglementations sur l&#39;intelligence artificielle et la protection de l&#39;enfance en ligne ne s&#39;appliqueront pas avant 2028, tandis que la Haute-commissaire à l&#39;Enfance demande des preuves d&#39;évaluations de sécurité aux fabricants, ajoute Franceinfo Société.
+Source : https://www.franceinfo.fr/replay-radio/le-choix-franceinfo/reportage-les-allumettes-sont-dans-la-cuisine-si-tu-veux-resouffler-tes-bougies-accessibles-parfois-des-cinq-ans-les-peluches-dotees-d-ia-se-multiplient-pour-noel-mais-avec-quels-garde-fous_8307708.html#xtor=RSS-3-%5Bsociete%5D" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-3">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">Des peluches dotées d&#39;intelligence artificielle sont proposées dès cinq ans pour Noël, selon Franceinfo Société, 15 décembre 2026.
+Des tests réalisés par 150 associations anglo-saxonnes ont révélé des réponses inappropriées de certains de ces jouets, selon le reportage.
+Les produits peuvent évoquer le suicide, les médicaments ou la fabrication des bébés, selon les associations citées par le média.
+Inès Legendre, de l&#39;association e-Enfance 3018, pointe l&#39;enregistrement continu après les conversations et un risque pour les données personnelles des mineurs, selon Franceinfo Société.
+Amazon a retiré une partie de ces produits et New York ainsi que la Californie interdisent la vente de tous les jouets à intelligence artificielle, selon le média.
+En Europe, les réglementations sur l&#39;intelligence artificielle et la protection de l&#39;enfance en ligne ne s&#39;appliqueront pas avant 2028, tandis que la Haute-commissaire à l&#39;Enfance demande des preuves d&#39;évaluations de sécurité aux fabricants, ajoute Franceinfo Société.</p>
+
+                    
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: #475569;">
+                        <strong>Méthodologie :</strong> Tests réalisés par 150 associations anglo-saxonnes, périmètre et méthodologie non précisés dans l&#39;extrait.
+                    </p>
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> Âge d&#39;usage indiqué: 5 ans; 150 associations anglo-saxonnes ayant mené des tests; application du droit européen: 2028; sources: Franceinfo Société, 15 décembre 2026
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> Les familles exposées à l&#39;achat de jouets connectés pour Noël disposent d&#39;un argument daté sur les risques de données et de réponses inappropriées; la demande d&#39;évaluations de sécurité peut être adressée aux fabricants et distributeurs.
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+                    <p style="margin: 6px 0 0; font-size: 12.5px; color: #b45309;">⚠ Les produits concernés ne sont pas tous identifiés; les mesures Amazon et américaines sont rapportées par le média sans référence primaire jointe.</p>
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ Franceinfo Société (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/replay-radio/le-choix-franceinfo/reportage-les-allumettes-sont-dans-la-cuisine-si-tu-veux-resouffler-tes-bougies-accessibles-parfois-des-cinq-ans-les-peluches-dotees-d-ia-se-multiplient-pour-noel-mais-avec-quels-garde-fous_8307708.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                REPORTAGE. &#34;Les allumettes sont dans la cuisine si tu veux resouffler tes bougies&#34; : accessibles parfois dès cinq ans, les peluches dotées d&#39;IA se multiplient pour Noël mais avec quels garde-fous ? ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            <div id="sujet-13" class="sujet-card" data-prio="3"
+                data-theme="Éducation" data-section="theme"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #cbd5e1; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-13"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #475569; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P3</span>Belfort: deux lycéens entendus dans l&#39;enquête sur l&#39;agression d&#39;un policier
+                        
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P3] Belfort: deux lycéens entendus dans l&#39;enquête sur l&#39;agression d&#39;un policier
+Deux des cinq lycéens mis en examen pour violences sur un commandant de police, après les blocages de lycées à Belfort le 2 octobre, sont entendus par un juge d&#39;instruction le 15 décembre. Les cinq mineurs sont scolarisés à Belfort et placés sous contrôle judiciaire. Une autre enquête vise ce policier à la suite d&#39;une plainte pour &#39;tentative de meurtre&#39; déposée par un élève qu&#39;il a interpellé dans un cours d&#39;eau.
+Source : https://www.franceinfo.fr/societe/education/blocage-des-lycees/info-franceinfo-mobilisation-des-lyceens-deux-eleves-entendus-dans-l-enquete-sur-l-agression-d-un-policier-a-belfort_8315007.html#xtor=RSS-3-%5Bsociete%5D" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-13">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">Deux des cinq lycéens mis en examen pour violences sur un commandant de police, après les blocages de lycées à Belfort le 2 octobre, sont entendus par un juge d&#39;instruction le 15 décembre. Les cinq mineurs sont scolarisés à Belfort et placés sous contrôle judiciaire. Une autre enquête vise ce policier à la suite d&#39;une plainte pour &#39;tentative de meurtre&#39; déposée par un élève qu&#39;il a interpellé dans un cours d&#39;eau.</p>
+
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> 5 mineurs mis en examen; 2 auditions le 15 décembre; 1 élève incarcéré dix jours avant contrôle judiciaire
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> Collégiens/lycéens et familles concernés par la mobilisation scolaire et la réponse pénale aux mineurs
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ Franceinfo Société (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/societe/education/blocage-des-lycees/info-franceinfo-mobilisation-des-lyceens-deux-eleves-entendus-dans-l-enquete-sur-l-agression-d-un-policier-a-belfort_8315007.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                INFO FRANCEINFO. Mobilisation des lycéens : deux élèves entendus dans l&#39;enquête sur l&#39;agression d&#39;un policier à Belfort ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            </section>
+            
+            <section class="theme-section" data-block="theme" id="theme-6"
+                data-has-items="false">
+                <h2
+                    style="color: #1E3A5F; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    Santé
+                </h2>
+
+                
+                <p class="empty-msg" style="color: #94a3b8; font-size: 13px; font-style: italic; margin: 0;">
+                    Aucune actualité nouvelle retenue sur la période.
+                </p>
+                
+            </section>
+            
+
+            <!-- ÉTUDES ET CHIFFRES (§ 5.8) -->
+            <section class="theme-section" data-block="rubrique" id="etudes"
+                data-has-items="true">
+                <h2
+                    style="color: #1E3A5F; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    Études et chiffres à retenir
+                </h2>
+                
+                
+                
+            <div id="sujet-9" class="sujet-card" data-prio="1"
+                data-theme="Politique familiale" data-section="etudes"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #dc2626; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-9"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P1</span>Projections de population: fécondité revue à 1,45 et migration revue à la hausse
+                        
+                        
+                        <span
+                            style="font-size: 11px; font-weight: 600; color: #1E3A5F; background: #eef2ff; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">Politique familiale</span>
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P1] Projections de population: fécondité revue à 1,45 et migration revue à la hausse
+L&#39;Insee publie les hypothèses de ses projections de population 2026-2070 pour la France métropolitaine et les cinq DROM. L&#39;indice conjoncturel de fécondité central est abaissé à 1,45, contre 1,80 dans l&#39;exercice de 2021. Le solde migratoire central est relevé à +150 000, contre +70 000. Dans le scénario central, la population atteindrait 65,9 millions d&#39;habitants au 1er janvier 2070, soit 3,2 millions de moins qu&#39;en 2026.
+Source : https://www.insee.fr/fr/statistiques/9187761" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-9">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">L&#39;Insee publie les hypothèses de ses projections de population 2026-2070 pour la France métropolitaine et les cinq DROM. L&#39;indice conjoncturel de fécondité central est abaissé à 1,45, contre 1,80 dans l&#39;exercice de 2021. Le solde migratoire central est relevé à +150 000, contre +70 000. Dans le scénario central, la population atteindrait 65,9 millions d&#39;habitants au 1er janvier 2070, soit 3,2 millions de moins qu&#39;en 2026.</p>
+
+                    
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: #475569;">
+                        <strong>Méthodologie :</strong> Projections nationales et départementales par la méthode des composantes, à partir des estimations au 1er janvier 2026, avec 29 scénarios; les hypothèses de fécondité, mortalité et migration ont été révisées.
+                    </p>
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> ICF central 1,45 contre 1,80; solde migratoire +150 000 contre +70 000; population projetée 65,9 millions en 2070, -3,2 millions vs 2026
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> Politiques familiales, logement, santé et planification scolaire à long terme
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+                    <p style="margin: 6px 0 0; font-size: 12.5px; color: #b45309;">⚠ Il s&#39;agit de scénarios et non de faits réalisés.</p>
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ INSEE (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(14/12)</span>
+                            
+                            <a href="https://www.insee.fr/fr/statistiques/9187761" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                Projections de population 2026 pour la France - Méthode et hypothèses ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            <div id="sujet-4" class="sujet-card" data-prio="2"
+                data-theme="Économie et pouvoir d&#39;achat" data-section="etudes"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #d97706; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-4"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #d97706; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P2</span>INSEE : salaires horaires et coût du travail en hausse
+                        
+                        
+                        <span
+                            style="font-size: 11px; font-weight: 600; color: #1E3A5F; background: #eef2ff; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">Économie et pouvoir d&#39;achat</span>
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P2] INSEE : salaires horaires et coût du travail en hausse
+Les salaires horaires des secteurs marchands non agricoles hors services aux ménages augmentent de 2,5 % sur un an au troisième trimestre 2026, selon INSEE.
+La hausse trimestrielle des salaires horaires atteint 0,6 % au troisième trimestre 2026, après 0,4 % au trimestre précédent, précise l&#39;Institut.
+L&#39;accélération s&#39;explique notamment par la revalorisation du Smic en juin 2026, soit +2,4 %, ajoute l&#39;INSEE.
+Les versements de prime de partage de la valeur ont atteint 521 millions d&#39;euros au troisième trimestre 2026, après 605 millions d&#39;euros au trimestre précédent.
+Le coût horaire du travail augmente de 2,9 % sur un an et de 0,6 % sur le trimestre au troisième trimestre 2026, selon l&#39;INSEE.
+L&#39;écart annuel entre le coût horaire du travail et le salaire horaire atteint 0,4 point de pourcentage, en lien avec les économies sur les allègements généraux de cotisations sociales, ajoute l&#39;Institut.
+Source : https://www.insee.fr/fr/statistiques/9188832" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-4">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">Les salaires horaires des secteurs marchands non agricoles hors services aux ménages augmentent de 2,5 % sur un an au troisième trimestre 2026, selon INSEE.
+La hausse trimestrielle des salaires horaires atteint 0,6 % au troisième trimestre 2026, après 0,4 % au trimestre précédent, précise l&#39;Institut.
+L&#39;accélération s&#39;explique notamment par la revalorisation du Smic en juin 2026, soit +2,4 %, ajoute l&#39;INSEE.
+Les versements de prime de partage de la valeur ont atteint 521 millions d&#39;euros au troisième trimestre 2026, après 605 millions d&#39;euros au trimestre précédent.
+Le coût horaire du travail augmente de 2,9 % sur un an et de 0,6 % sur le trimestre au troisième trimestre 2026, selon l&#39;INSEE.
+L&#39;écart annuel entre le coût horaire du travail et le salaire horaire atteint 0,4 point de pourcentage, en lien avec les économies sur les allègements généraux de cotisations sociales, ajoute l&#39;Institut.</p>
+
+                    
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: #475569;">
+                        <strong>Méthodologie :</strong> Périmètre: secteurs marchands non agricoles hors services aux ménages. Période: troisième trimestre 2026. Méthode: données corrigées des variations saisonnières et des jours ouvrables; nouvelles données d&#39;exonérations de cotisations sociales employeurs pour les cotisations maladie et famille; révisions de l&#39;ICT-coût horaire mentionnées par l&#39;INSEE.
+                    </p>
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> Salaires horaires: +2,5 % sur un an et +0,6 % sur le trimestre au 3e trimestre 2026; coût horaire du travail: +2,9 % sur un an et +0,6 % sur le trimestre au 3e trimestre 2026; Smic: +2,4 % en juin 2026; PPV: 521 millions d&#39;euros au 3e trimestre 2026 après 605 millions d&#39;euros au 2e trimestre 2026; écart coût-salaire: 0,4 point de pourcentage; source: INSEE, 15 décembre 2026
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> La hausse des salaires et du coût du travail peut être utilisée pour dialoguer sur les arbitrages de salaires, de cotisations et de partage de la valeur dans les entreprises et les services publics.
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ INSEE (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.insee.fr/fr/statistiques/9188832" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                Au troisième trimestre 2026, les salaires horaires augmentent de 2,5 % sur un an, le coût horaire du travail de 2,9 % ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            </section>
+
+            <!-- VEILLE DES AUTRES ASSOCIATIONS (§ 5.10) -->
+            <section class="theme-section" data-block="rubrique" id="veille"
+                data-has-items="true">
+                <h2
+                    style="color: #1E3A5F; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 26px 0 14px;">
+                    Veille de l&#39;écosystème associatif et études
+                </h2>
+                
+                
+                
+            <div id="sujet-12" class="sujet-card" data-prio="2"
+                data-theme="Politique familiale" data-section="veille"
+                style="padding: 12px 14px; margin-bottom: 12px; border: 1px solid #e2e8f0; border-left: 3px solid #d97706; border-radius: 6px; background: #ffffff;">
+
+                <div class="sujet-head"
+                    style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                    <h3 style="margin: 0 0 6px; font-size: 15px; color: #0f172a;">
+                        <button type="button" class="sujet-toggle no-print"
+                            aria-expanded="true" aria-controls="sujet-detail-12"
+                            title="Plier / déplier ce sujet"
+                            style="border: 0; background: none; padding: 0; margin: 0 5px 0 0; cursor: pointer; font-size: 11px; line-height: 1; color: #94a3b8;">▶</button><span
+                style="display: inline-block; background: #d97706; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; vertical-align: middle; margin-right: 6px;">P2</span>La métropole de Lyon coupe les subventions de huit associations LGBT
+                        
+                        
+                        <span
+                            style="font-size: 11px; font-weight: 600; color: #1E3A5F; background: #eef2ff; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">Politique familiale</span>
+                        
+                    </h3>
+                    <button type="button" class="copy-btn no-print" data-copy-text="[P2] La métropole de Lyon coupe les subventions de huit associations LGBT
+La métropole de Lyon, présidée par Véronique Sarselli, a supprimé les subventions de huit associations LGBT lors de la commission permanente du lundi. Le Centre LGBTI+ de Lyon, dont la perte dépasse 10% du budget, indique que ces crédits finançaient des postes salariés, un soutien juridique et un accompagnement psychique. La collectivité invoque la gestion des finances publiques et précise que ces subventions ne constituent pas un droit acquis.
+Source : https://www.franceinfo.fr/societe/lgbt/la-metropole-de-lyon-supprime-les-subventions-de-huit-associations-lgbt_8329764.html#xtor=RSS-3-%5Bsociete%5D" title="Copier pour partager"
+                        style="cursor: pointer; flex-shrink: 0; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; border-radius: 4px; padding: 2px 7px; font-size: 11px;">
+                        Copier
+                    </button>
+                </div>
+
+                <div class="sujet-detail" id="sujet-detail-12">
+                    <p style="margin: 0 0 8px; font-size: 14px; color: #334155;">La métropole de Lyon, présidée par Véronique Sarselli, a supprimé les subventions de huit associations LGBT lors de la commission permanente du lundi. Le Centre LGBTI+ de Lyon, dont la perte dépasse 10% du budget, indique que ces crédits finançaient des postes salariés, un soutien juridique et un accompagnement psychique. La collectivité invoque la gestion des finances publiques et précise que ces subventions ne constituent pas un droit acquis.</p>
+
+                    
+
+                    
+                    <div
+                        style="background: #f8fafc; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #0f172a; margin-bottom: 4px;">
+                        
+                        <div style="margin-bottom: 4px;">
+                            <strong>Chiffres clés :</strong> 15 500 euros de perte pour le Centre LGBTI+ de Lyon; suppression de subventions pour 8 associations
+                        </div>
+                        
+                        
+                        <div>
+                            <strong>Pourquoi ce sujet concerne les familles :</strong> Publics accompagnés par les associations, dont personnes subissant discriminations ou violences
+                        </div>
+                        
+                    </div>
+                    
+
+                    
+
+                    
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start;">
+                
+                <details style="font-size: 12px; color: #475569; max-width: 100%;">
+                    <summary
+                        style="cursor: pointer; list-style: none; display: inline-block; background: #eef2ff; color: #1E3A5F; border: 1px solid #c7d2fe; border-radius: 6px; padding: 3px 10px; font-weight: 600;">
+                        ▸ Franceinfo Société (1)
+                    </summary>
+                    <ul
+                        style="margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                        
+                        <li style="margin-bottom: 0;">
+                            
+                            <span style="color: #64748b; font-size: 11px; margin-right: 4px;">(15/12)</span>
+                            
+                            <a href="https://www.franceinfo.fr/societe/lgbt/la-metropole-de-lyon-supprime-les-subventions-de-huit-associations-lgbt_8329764.html#xtor=RSS-3-%5Bsociete%5D" target="_blank" rel="noopener"
+                                style="color: #1e293b; text-decoration: none;">
+                                La métropole de Lyon supprime les subventions de huit associations LGBT ↗
+                            </a>
+                        </li>
+                        
+                    </ul>
+                </details>
+                
+            </div>
+            
+                </div>
+            </div>
+                
+                
+            </section>
+
+            <!-- OPPORTUNITÉS DE COMMUNICATION -->
+            
+            <section id="opportunites" data-block="opportunites">
+                <h2
+                    style="color: #C87D28; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 2px solid #C87D28; padding-bottom: 6px; margin: 28px 0 14px;">
+                    Opportunités de communication
+                </h2>
+                
+                
+                
+                
+                <div class="opp-card" data-theme="Politique familiale" data-section="opportunites"
+                    style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
+                        <div>
+                            <span
+                                style="display: inline-block; background: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-right: 6px;">
+                                Cette semaine
+                            </span>
+                            <span
+                                style="display: inline-block; background: #e2e8f0; color: #334155; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px;">
+                                Communique
+                            </span>
+                        </div>
+                        <a href="#sujet-1"
+                            style="font-size: 11px; color: #1E3A5F; text-decoration: none; font-weight: 600;">
+                            ↳ Voir le sujet
+                        </a>
+                    </div>
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 4px;">
+                        Sujet : Marion Wagon : le décret FNAEG publié et applicable
+                    </div>
+                    <div style="font-weight: 600; color: #0f172a; margin-bottom: 4px;">La publication du décret FNAEG crée un outil concret pour les familles de victimes de crimes non élucidés.</div>
+                    <div style="color: #475569;"><strong>Message clé :</strong> Le décret publié le 15 décembre 2026 permet d&#39;inscrire au FNAEG l&#39;ADN de victimes de crimes non élucidés ou de leurs proches.</div>
+                </div>
+                
+                
+                
+                
+                <div class="opp-card" data-theme="Économie et pouvoir d&#39;achat" data-section="opportunites"
+                    style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
+                        <div>
+                            <span
+                                style="display: inline-block; background: #fee2e2; color: #991b1b; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-right: 6px;">
+                                Immédiat
+                            </span>
+                            <span
+                                style="display: inline-block; background: #e2e8f0; color: #334155; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px;">
+                                Post reseaux
+                            </span>
+                        </div>
+                        <a href="#sujet-2"
+                            style="font-size: 11px; color: #1E3A5F; text-decoration: none; font-weight: 600;">
+                            ↳ Voir le sujet
+                        </a>
+                    </div>
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 4px;">
+                        Sujet : Prime de Noël : versement à 2,3 millions de bénéficiaires
+                    </div>
+                    <div style="font-weight: 600; color: #0f172a; margin-bottom: 4px;">La prime de Noël reste un appui budgétaire immédiat, sans revalorisation depuis 1998.</div>
+                    <div style="color: #475569;"><strong>Message clé :</strong> 2,3 millions de bénéficiaires reçoivent la prime de Noël dès le 15 décembre, avec un montant de 152,45 euros pour une personne seule.</div>
+                </div>
+                
+                
+                
+                
+                <div class="opp-card" data-theme="Éducation" data-section="opportunites"
+                    style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
+                        <div>
+                            <span
+                                style="display: inline-block; background: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-right: 6px;">
+                                Cette semaine
+                            </span>
+                            <span
+                                style="display: inline-block; background: #e2e8f0; color: #334155; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px;">
+                                Post reseaux
+                            </span>
+                        </div>
+                        <a href="#sujet-3"
+                            style="font-size: 11px; color: #1E3A5F; text-decoration: none; font-weight: 600;">
+                            ↳ Voir le sujet
+                        </a>
+                    </div>
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 4px;">
+                        Sujet : Peluches à intelligence artificielle : alertes avant Noël
+                    </div>
+                    <div style="font-weight: 600; color: #0f172a; margin-bottom: 4px;">Avant l&#39;application du droit européen en 2028, les peluches IA exposent les enfants aux données personnelles et aux réponses inappropriées.</div>
+                    <div style="color: #475569;"><strong>Message clé :</strong> Des peluches IA vendues dès 5 ans pour Noël font l&#39;objet de tests révélant des réponses inappropriées, tandis que le droit européen ne s&#39;appliquera qu&#39;en 2028.</div>
+                </div>
+                
+                
+                
+                
+                <div class="opp-card" data-theme="Politique familiale" data-section="opportunites"
+                    style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
+                        <div>
+                            <span
+                                style="display: inline-block; background: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-right: 6px;">
+                                Cette semaine
+                            </span>
+                            <span
+                                style="display: inline-block; background: #e2e8f0; color: #334155; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px;">
+                                Post reseaux
+                            </span>
+                        </div>
+                        <a href="#sujet-8"
+                            style="font-size: 11px; color: #1E3A5F; text-decoration: none; font-weight: 600;">
+                            ↳ Voir le sujet
+                        </a>
+                    </div>
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 4px;">
+                        Sujet : Un PTZ parentalité ciblant les propriétaires prévu dans le budget 2027
+                    </div>
+                    <div style="font-weight: 600; color: #0f172a; margin-bottom: 4px;">Expliquer la différence entre PTZ classique et PTZ parentalité</div>
+                    <div style="color: #475569;"><strong>Message clé :</strong> Le PTZ parentalité du budget 2027 toucherait les propriétaires, pas les primo-accédants.</div>
+                </div>
+                
+                
+                
+                
+                <div class="opp-card" data-theme="Politique familiale" data-section="opportunites"
+                    style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
+                        <div>
+                            <span
+                                style="display: inline-block; background: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-right: 6px;">
+                                Cette semaine
+                            </span>
+                            <span
+                                style="display: inline-block; background: #e2e8f0; color: #334155; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px;">
+                                Post reseaux
+                            </span>
+                        </div>
+                        <a href="#sujet-9"
+                            style="font-size: 11px; color: #1E3A5F; text-decoration: none; font-weight: 600;">
+                            ↳ Voir le sujet
+                        </a>
+                    </div>
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 4px;">
+                        Sujet : Projections de population: fécondité revue à 1,45 et migration revue à la hausse
+                    </div>
+                    <div style="font-weight: 600; color: #0f172a; margin-bottom: 4px;">Mettre en perspective l&#39;effondrement de l&#39;hypothèse de fécondité</div>
+                    <div style="color: #475569;"><strong>Message clé :</strong> L&#39;Insee retient désormais un ICF central de 1,45, loin du seuil de renouvellement.</div>
+                </div>
+                
+                
+                
+                
+                <div class="opp-card" data-theme="Politique familiale" data-section="opportunites"
+                    style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
+                        <div>
+                            <span
+                                style="display: inline-block; background: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-right: 6px;">
+                                Cette semaine
+                            </span>
+                            <span
+                                style="display: inline-block; background: #e2e8f0; color: #334155; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px;">
+                                Communique
+                            </span>
+                        </div>
+                        <a href="#sujet-12"
+                            style="font-size: 11px; color: #1E3A5F; text-decoration: none; font-weight: 600;">
+                            ↳ Voir le sujet
+                        </a>
+                    </div>
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 4px;">
+                        Sujet : La métropole de Lyon coupe les subventions de huit associations LGBT
+                    </div>
+                    <div style="font-weight: 600; color: #0f172a; margin-bottom: 4px;">Interpeller la métropole sur les conséquences concrètes de la coupe budgétaire</div>
+                    <div style="color: #475569;"><strong>Message clé :</strong> La coupure de 15 500 euros fragilise un accompagnement juridique et psychique de première ligne.</div>
+                </div>
+                
+            </section>
+            
+
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const filterCount = document.getElementById("filter-count");
+            const searchInput = document.getElementById("search-input");
+            const compactBtn = document.getElementById("compact-toggle");
+            const cards = Array.from(document.querySelectorAll(".sujet-card"));
+            const oppCards = Array.from(document.querySelectorAll(".opp-card"));
+            const uneItems = Array.from(document.querySelectorAll(".une-item"));
+            const blocks = Array.from(document.querySelectorAll("[data-block]"));
+            const prioChips = Array.from(document.querySelectorAll("[data-filter-prio]"));
+            const scopeChips = Array.from(document.querySelectorAll("[data-filter-theme], [data-filter-section]"));
+
+            // Un seul périmètre actif à la fois : "theme:<libellé>" ou "section:<rubrique>"
+            const state = { prio: "all", scope: "", query: "" };
+
+            function chipScope(btn) {
+                return btn.dataset.filterTheme ? `theme:${btn.dataset.filterTheme}` : `section:${btn.dataset.filterSection}`;
+            }
+
+            function prioAllows(el) {
+                return state.prio === "all" || el.dataset.prio === state.prio;
+            }
+
+            // Le libellé d'un thème peut porter un « : » : on ne découpe qu'au premier
+            function scopeAllows(el) {
+                if (!state.scope) return true;
+                const cut = state.scope.indexOf(":");
+                const kind = state.scope.slice(0, cut);
+                const value = state.scope.slice(cut + 1);
+                return kind === "theme" ? el.dataset.theme === value : el.dataset.section === value;
+            }
+
+            function applyFilters() {
+                const q = state.query.trim().toLowerCase();
+                const filtering = state.prio !== "all" || state.scope !== "" || q.length > 0;
+                let subjects = 0;
+                let opportunities = 0;
+
+                cards.forEach((card) => {
+                    const textOk = !q || card.textContent.toLowerCase().includes(q);
+                    const show = prioAllows(card) && scopeAllows(card) && textOk;
+                    card.style.display = show ? "" : "none";
+                    if (show) subjects += 1;
+                });
+
+                oppCards.forEach((card) => {
+                    const show = scopeAllows(card);
+                    card.style.display = show ? "" : "none";
+                    if (show) opportunities += 1;
+                });
+
+                // La une n'est qu'une annonce des sujets P1/P2 : elle suit le même filtre de priorité
+                uneItems.forEach((li) => {
+                    li.style.display = prioAllows(li) && scopeAllows(li) ? "" : "none";
+                });
+
+                blocks.forEach((block) => {
+                    if (!filtering) {
+                        block.style.display = "";
+                        return;
+                    }
+                    const items = Array.from(block.querySelectorAll(".sujet-card, .opp-card, .une-item"));
+                    block.style.display = items.some((el) => el.style.display !== "none") ? "" : "none";
+                });
+
+                if (filterCount) {
+                    if (!filtering) {
+                        filterCount.textContent = "";
+                    } else {
+                        // Le périmètre « Opportunités » compte des opportunités, pas des sujets
+                        const onOpps = state.scope === "section:opportunites";
+                        const n = onOpps ? opportunities : subjects;
+                        const total = onOpps ? oppCards.length : cards.length;
+                        const word = onOpps
+                            ? (n > 1 ? "opportunités affichées" : "opportunité affichée")
+                            : (n > 1 ? "sujets affichés" : "sujet affiché");
+                        filterCount.textContent = `${n} / ${total} ${word}`;
+                    }
+                }
+
+                prioChips.forEach((btn) => btn.classList.toggle("is-active", btn.dataset.filterPrio === state.prio));
+                scopeChips.forEach((btn) => btn.classList.toggle("is-active", chipScope(btn) === state.scope));
+            }
+
+            function resetFilters() {
+                state.prio = "all";
+                state.scope = "";
+                state.query = "";
+                if (searchInput) searchInput.value = "";
+                applyFilters();
+            }
+
+            prioChips.forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    if (btn.dataset.filterPrio === "all") {
+                        resetFilters();
+                        return;
+                    }
+                    state.prio = state.prio === btn.dataset.filterPrio ? "all" : btn.dataset.filterPrio;
+                    applyFilters();
+                });
+            });
+
+            scopeChips.forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const scope = chipScope(btn);
+                    state.scope = state.scope === scope ? "" : scope;
+                    applyFilters();
+                });
+            });
+
+            if (searchInput) {
+                searchInput.addEventListener("input", (e) => {
+                    state.query = e.target.value;
+                    applyFilters();
+                });
+            }
+
+            function setCard(card, open) {
+                card.classList.toggle("is-open", open);
+                card.classList.toggle("is-closed", !open);
+                const toggle = card.querySelector(".sujet-toggle");
+                if (toggle) toggle.setAttribute("aria-expanded", String(open));
+            }
+
+            function isCardOpen(card) {
+                if (card.classList.contains("is-open")) return true;
+                if (card.classList.contains("is-closed")) return false;
+                return !document.body.classList.contains("compact-mode");
+            }
+
+            document.querySelectorAll(".sujet-head").forEach((head) => {
+                head.addEventListener("click", (event) => {
+                    if (event.target.closest(".copy-btn")) return;
+                    const card = head.closest(".sujet-card");
+                    setCard(card, !isCardOpen(card));
+                });
+            });
+
+            // Un saut vers un sujet doit le montrer en entier, sinon on ne tombe que sur son titre
+            document.querySelectorAll('a[href^="#sujet-"]').forEach((link) => {
+                link.addEventListener("click", () => {
+                    const card = document.getElementById(link.getAttribute("href").slice(1));
+                    if (card && card.classList.contains("sujet-card")) setCard(card, true);
+                });
+            });
+
+            if (compactBtn) {
+                compactBtn.addEventListener("click", () => {
+                    const compact = document.body.classList.toggle("compact-mode");
+                    // « Tout plier / tout rouvrir » efface les exceptions prises carte par carte
+                    cards.forEach((card) => {
+                        card.classList.remove("is-open", "is-closed");
+                        const toggle = card.querySelector(".sujet-toggle");
+                        if (toggle) toggle.setAttribute("aria-expanded", String(!compact));
+                    });
+                    compactBtn.textContent = compact ? "Vue détaillée" : "Vue compacte";
+                });
+            }
+
+            // « Tous » est l'état de départ : sans cet appel, aucune pastille ne se montre sélectionnée
+            applyFilters();
+
+            document.querySelectorAll(".copy-btn").forEach((btn) => {
+                btn.addEventListener("click", async () => {
+                    try {
+                        await navigator.clipboard.writeText(btn.dataset.copyText || "");
+                        const old = btn.textContent;
+                        btn.textContent = "Copié ✓";
+                        setTimeout(() => (btn.textContent = old), 1400);
+                    } catch (_) { }
+                });
+            });
+        })();
+    </script>
+</body>
+
+</html>

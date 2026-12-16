@@ -143,9 +143,10 @@ uv run press-digest render                   # le document du jour ; voir « Une
   rattrapage ancien reste en base, la CLI le compte et renvoie à `analyze` seul. Les lots suivent
   l'ordre des parutions, pour que les reprises d'un même événement partent dans le même appel.
 
-Le HTML est stocké sur la ligne de la période (`revues_presse.contenu_html`) et archivé dans
-`<PROFILE_DIR>/data/revues-presse/recap_<dates>.html`. `coverage_from` / `coverage_to` restent la trace
-de la passe vécue, plus la portée du document.
+Le document n'existe que sur disque, archivé dans
+`<PROFILE_DIR>/data/revues-presse/recap_<dates>.html` ; la ligne de la période (`revues_presse`) n'en
+garde que le chemin relatif (`chemin_fichier`), que l'envoi email relit. `coverage_from` /
+`coverage_to` restent la trace de la passe vécue, plus la portée du document.
 
 ---
 
