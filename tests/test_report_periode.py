@@ -391,7 +391,7 @@ def _boucher_la_cli(
     monkeypatch: pytest.MonkeyPatch, app_settings: Settings, in_memory_engine: Engine
 ) -> None:
     """La CLI parle à la base en mémoire et au profil temporaire, pas à ceux du poste."""
-    monkeypatch.setattr("press_digest.cli.settings", app_settings)
+    monkeypatch.setattr("press_digest.cli.render.settings", app_settings)
     monkeypatch.setattr("press_digest.report.render.settings", app_settings)
     monkeypatch.setattr("press_digest.report.render.default_engine", in_memory_engine)
     monkeypatch.setattr("press_digest.report.summary.default_engine", in_memory_engine)
@@ -517,7 +517,7 @@ def test_date_exclut_les_autres_fenetres(
 
 def _boucher_la_cli_simple(monkeypatch: pytest.MonkeyPatch, app_settings: Settings) -> None:
     """Les refus se décident avant d'ouvrir la base : seul le profil compte."""
-    monkeypatch.setattr("press_digest.cli.settings", app_settings)
+    monkeypatch.setattr("press_digest.cli.render.settings", app_settings)
 
 
 def avec_un_article_ici(base: Engine, quand: datetime) -> None:

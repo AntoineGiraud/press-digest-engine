@@ -4,7 +4,9 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-import press_digest.cli as cli
+import press_digest.cli._sources as sources_command
+import press_digest.cli.analyze as analyze_command
+import press_digest.cli.collect as collect_command
 from press_digest.ai.pipeline import AnalysisReport
 from press_digest.cli import app
 from press_digest.collectors.rss import CollectionReport
@@ -25,7 +27,8 @@ def _stats() -> dict[str, int | bool]:
 def test_collect_pattern_cible_les_sources_du_yaml(
     app_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(cli, "settings", app_settings)
+    monkeypatch.setattr(collect_command, "settings", app_settings)
+    monkeypatch.setattr(sources_command, "settings", app_settings)
     apres_appel: dict[str, Any] = {}
 
     def faux_collect(**kwargs: Any) -> CollectionReport:
@@ -37,7 +40,7 @@ def test_collect_pattern_cible_les_sources_du_yaml(
             window_end=datetime.now(UTC),
         )
 
-    monkeypatch.setattr(cli, "collect_rss_sources", faux_collect)
+    monkeypatch.setattr(collect_command, "collect_rss_sources", faux_collect)
     resultat = CliRunner().invoke(app, ["collect", "dReE", "--last", "1", "--no-extract"])
 
     assert resultat.exit_code == 0, resultat.stdout
@@ -47,7 +50,7 @@ def test_collect_pattern_cible_les_sources_du_yaml(
 def test_analyze_pattern_transmet_les_sources_ciblees(
     app_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(cli, "settings", app_settings)
+    monkeypatch.setattr(sources_command, "settings", app_settings)
     appel_stats: dict[str, Any] = {}
     appel_analyse: dict[str, Any] = {}
 
@@ -59,8 +62,8 @@ def test_analyze_pattern_transmet_les_sources_ciblees(
         appel_analyse.update(kwargs)
         return AnalysisReport(revue_id=None)
 
-    monkeypatch.setattr(cli, "get_analysis_stats", faux_stats)
-    monkeypatch.setattr(cli, "run_analysis", faux_analyse)
+    monkeypatch.setattr(analyze_command, "get_analysis_stats", faux_stats)
+    monkeypatch.setattr(analyze_command, "run_analysis", faux_analyse)
     resultat = CliRunner().invoke(app, ["analyze", "dReE"])
 
     assert resultat.exit_code == 0, resultat.stdout
@@ -72,7 +75,7 @@ def test_analyze_pattern_transmet_les_sources_ciblees(
 def test_pattern_sans_source_est_refuse(
     commande: str, app_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(cli, "settings", app_settings)
+    monkeypatch.setattr(sources_command, "settings", app_settings)
     resultat = CliRunner().invoke(app, [commande, "introuvable"])
 
     assert resultat.exit_code == 2

@@ -11,9 +11,8 @@ Conçu pour séparer strictement la **collecte déterministe** (flux RSS, datati
 - **Architecture découplée (Moteur / Profil)** : le code Python ne contient aucune règle métier en dur. Les thématiques, sources, libellés d'affichage et prompts éditoriaux sont chargés dynamiquement depuis un dossier externe (`PROFILE_DIR`).
 - **Collecte déterministe & respect des paywalls** : agrégation de flux RSS (`feedparser`) et extraction propre des extraits publics (`trafilatura`), sans aucun contournement de paywall ni contournement d'anti-bot. `check-profile --sonder-flux` retrouve les flux RSS qui existent mais ne sont pas déclarés ; les sources réellement muettes sont **comptées et nommées**, pas silencieusement ignorées.
 - **Mémoire et déduplication sur 7 jours** : regroupement des articles traitant d'un même événement en un sujet unique et distinction entre une information *nouvelle* et un *nouveau développement* sur un dossier suivi.
-- **Un document, une journée ou une plage de jours** : `run-daily` couvre la journée en cours, et samedi →
-  lundi le lundi pour ramasser le week-end (`edition.jours_edition`, `edition.jours_edition_lundi`). Aucune
-  fenêtre d'heures nulle part : tout se compte en jours calendaires du fuseau de l'édition.
+- **Un document, une journée ou une plage de jours** : `render` recompose la journée en cours ou une plage,
+  et `collect` suit les jours calendaires du fuseau de l'édition. Aucune fenêtre d'heures nulle part.
 - **Sorties IA structurées** : contrats JSON stricts via Pydantic (hiérarchisation de priorité 1 à 4, chiffres clés, impact cible, méthodologie d'étude, réserves sur une info non confirmée et suggestions d'angles éditoriaux).
 - **Diffusion email & archives** : envoi automatique d'un email HTML (Resend), et archivage systématique du document dans `<PROFILE_DIR>/data/revues-presse/recap_<dates>.html`.
 - **Une période recomposable à volonté** : `render --date`, `--last 7` ou `--from/--to` assemble, sans rappeler le LLM, les sujets portés par les articles **publiés** sur la plage, et réécrit la ligne de cette période.
@@ -30,7 +29,7 @@ press-digest-engine/            # Moteur générique (public)
 ├── src/press_digest/
 │   ├── config.py               # Chargement .env + PROFILE_DIR, réglages de l'édition
 │   ├── period.py               # La période d'un document : jours calendaires du fuseau du profil
-│   ├── cli.py                  # Commandes CLI (check-profile, seed, collect, analyze, render, run-daily)
+│   ├── cli/                    # Commandes : check-profile, seed, collect, analyze, render
 │   ├── db/                     # Modèles SQLModel, moteur DB, ligne d'une période, seed idempotent
 │   ├── collectors/             # Collecte RSS et extraction de texte public
 │   ├── ai/                     # Schémas Pydantic, pipeline LLM et squelettes de prompts
@@ -102,14 +101,7 @@ uv run press-digest seed
 
 ### 4. Lancer une veille
 
-```bash
-# Pipeline complet : collecte -> analyse IA -> rendu HTML archivé (-> envoi avec --send)
-uv run press-digest run-daily
-uv run press-digest run-daily --send
-uv run press-digest run-daily --max-articles 80   # plafond d'analyse, sur les parutions les plus récentes
-```
-
-Actions manuelles :
+Enchaîne `collect`, `analyze`, puis `render` :
 
 ```bash
 uv run press-digest check-profile            # valide les YAML et exige des prompts non vides
@@ -136,16 +128,15 @@ uv run press-digest render                   # le document du jour ; voir « Une
 - les compteurs de la ligne de synthèse sont **bornés sur cette période** ;
 - les sujets sont classés **par priorité (P1 → P4)**, à priorité égale l'ordre d'enregistrement en base
   est conservé ;
-- le volume suit les sources du profil : `run-daily --max-articles N` plafonne l'analyse en gardant
+- le volume suit les sources du profil : `analyze --max-articles N` plafonne l'analyse en gardant
   les parutions les plus récentes (un gros flux quotidien en amène ~25 à lui seul) ;
 - **un sujet ne se raconte qu'une fois** : une étude (`type_rubrique: etude`) et une prise de position
   d'une autre association (`veille_ecosysteme`) quittent leur rubrique thématique pour deux rubriques
   propres, « Études et chiffres à retenir » et le libellé `label_veille_ecosysteme` du profil ;
 - la une annonce les sujets P1 puis P2, dans la limite de `edition.a_la_une_max`, avec une ancre vers
   leur fiche complète : sélection d'affichage, pas une décision du modèle ;
-- une passe lancée avec une période (`run-daily`) n'analyse **que les parutions de cette période** : un
-  rattrapage ancien reste en base, la CLI le compte et renvoie à `analyze` seul. Les lots suivent
-  l'ordre des parutions, pour que les reprises d'un même événement partent dans le même appel.
+- les lots d'`analyze` suivent l'ordre des parutions, pour que les reprises d'un même événement
+  partent dans le même appel.
 
 Le document n'existe que sur disque, archivé dans
 `<PROFILE_DIR>/data/revues-presse/recap_<dates>.html` ; la ligne de la période (`revues_presse`) n'en
@@ -274,10 +265,10 @@ prek run --all-files
 
 ## Déploiement (VPS)
 
-Le moteur est pensé pour tourner sur un simple VPS Linux (ex. cron matinal du lundi au vendredi à 6h45) :
+Le moteur est pensé pour tourner sur un simple VPS Linux ; en cron, enchaîne les passes manuelles :
 
 ```cron
-45 6 * * 1-5 cd /opt/veille/engine && /root/.local/bin/uv run press-digest run-daily >> /var/log/press-digest.log 2>&1
+45 6 * * 1-5 cd /opt/veille/engine && /root/.local/bin/uv run press-digest collect && /root/.local/bin/uv run press-digest analyze && /root/.local/bin/uv run press-digest render >> /var/log/press-digest.log 2>&1
 ```
 
 ---
