@@ -157,6 +157,10 @@ def collect(
     no_extract: bool = typer.Option(
         False, help="Ne garde que le résumé RSS sans télécharger la page."
     ),
+    source: Annotated[
+        str | None,
+        typer.Option("--source", help="Nom exact d'une source RSS active."),
+    ] = None,
 ) -> None:
     """Collecte les articles publiés sur une période (la journée en cours, 3 jours le lundi)."""
     edition = settings.load_profile_config().edition
@@ -177,10 +181,15 @@ def collect(
         typer.secho(f"ERREUR — {exc}", fg=typer.colors.RED)
         raise typer.Exit(code=2) from exc
 
-    report = collect_rss_sources(
-        window_start=periode.start,
-        extract_full_text=not no_extract,
-    )
+    try:
+        report = collect_rss_sources(
+            window_start=periode.start,
+            extract_full_text=not no_extract,
+            source_nom=source,
+        )
+    except ValueError as exc:
+        typer.secho(f"ERREUR — {exc}", fg=typer.colors.RED)
+        raise typer.Exit(code=2) from exc
     typer.echo(
         f"Plage {libelle_periode(periode)} : +{report.added} article(s), {report.skipped} "
         f"ignoré(s)."

@@ -47,9 +47,9 @@ def test_la_collecte_restitue_sa_fenetre_appliquee(
         assert len(rss_sources) >= 2
         for source in rss_sources:
             assert source.url_flux is not None
-            reponses[source.url_flux] = _feed(
-                [("recent", now - timedelta(hours=2))], f"s{source.id}"
-            )
+            flux = _feed([("recent", now - timedelta(hours=2))], f"s{source.id}")
+            reponses[source.url_flux] = flux
+            reponses[f"{source.url_flux}?paged=2"] = flux
 
     report = collect_rss_sources(
         target_engine=in_memory_engine,
@@ -89,10 +89,12 @@ def test_le_rattrapage_dit_jusqu_ou_les_flux_remontent(
         rss_sources = session.exec(select(Source).where(Source.methode_collecte == "rss")).all()
         for source in rss_sources:
             assert source.url_flux is not None
-            reponses[source.url_flux] = _feed(
+            flux = _feed(
                 [("recent", maintenant - timedelta(hours=2)), ("ancien", profondeur)],
                 f"s{source.id}",
             )
+            reponses[source.url_flux] = flux
+            reponses[f"{source.url_flux}?paged=2"] = flux
 
     report = collect_rss_sources(
         target_engine=in_memory_engine,
@@ -134,3 +136,79 @@ def test_un_flux_hors_fenetre_ne_collecte_rien(
 
     assert report.added == 0
     assert report.skipped == len(rss_sources)
+
+
+def test_source_et_pagination_limitent_la_collecte(
+    in_memory_engine: Engine, app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_from_profile(target_engine=in_memory_engine, app_settings=app_settings)
+    maintenant = datetime.now(UTC).replace(microsecond=0)
+    with Session(in_memory_engine) as session:
+        source = session.exec(select(Source).where(Source.nom == "DREES")).one()
+        assert source.url_flux is not None
+        source_id = source.id
+        base = source.url_flux
+        page2 = f"{base}?paged=2"
+        reponses = {
+            base: _feed([("recent", maintenant - timedelta(hours=2))], "p1"),
+            page2: _feed(
+                [
+                    ("old", maintenant - timedelta(days=2)),
+                    ("too-old", maintenant - timedelta(days=10)),
+                ],
+                "p2",
+            ),
+        }
+
+    appels: list[str] = []
+
+    def fake_get(url: str, **kwargs: Any) -> SimpleNamespace:
+        appels.append(url)
+        return reponses[url]
+
+    monkeypatch.setattr("press_digest.collectors.rss.httpx.get", fake_get)
+    report = collect_rss_sources(
+        target_engine=in_memory_engine,
+        window_start=maintenant - timedelta(days=3),
+        extract_full_text=False,
+        source_nom="DREES",
+    )
+
+    assert report.added == 2
+    assert appels == [base, page2]
+    with Session(in_memory_engine) as session:
+        articles = session.exec(select(RawArticle)).all()
+        assert len(articles) == 2
+        assert {article.source_id for article in articles} == {source_id}
+
+
+def test_pagination_s_arret_si_le_flux_repete_sa_page_1(
+    in_memory_engine: Engine, app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_from_profile(target_engine=in_memory_engine, app_settings=app_settings)
+    maintenant = datetime.now(UTC).replace(microsecond=0)
+    with Session(in_memory_engine) as session:
+        source = session.exec(select(Source).where(Source.methode_collecte == "rss")).first()
+        assert source is not None and source.url_flux is not None
+        source_nom = source.nom
+        base = source.url_flux
+        page2 = f"{base}?paged=2"
+        flux = _feed([("recent", maintenant - timedelta(hours=2))], "unique")
+        reponses = {base: flux, page2: flux}
+
+    appels: list[str] = []
+
+    def fake_get(url: str, **kwargs: Any) -> SimpleNamespace:
+        appels.append(url)
+        return reponses[url]
+
+    monkeypatch.setattr("press_digest.collectors.rss.httpx.get", fake_get)
+    report = collect_rss_sources(
+        target_engine=in_memory_engine,
+        window_start=maintenant - timedelta(days=1),
+        extract_full_text=False,
+        source_nom=source_nom,
+    )
+
+    assert report.added == 1
+    assert appels == [base, page2]

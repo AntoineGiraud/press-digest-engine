@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from time import struct_time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import feedparser
 import httpx
@@ -10,6 +11,18 @@ from sqlmodel import Session, col, select
 from press_digest.collectors.extractor import DEFAULT_HEADERS, extract_public_text
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import RawArticle, Source
+
+# Garde-fou contre un flux qui génère des pages sans fin.
+MAX_PAGES = 1000
+
+
+def _url_page(url: str, page: int) -> str:
+    parties = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parties.query, keep_blank_values=True) if k != "paged"]
+    query.append(("paged", str(page)))
+    return urlunsplit(
+        (parties.scheme, parties.netloc, parties.path, urlencode(query), parties.fragment)
+    )
 
 
 @dataclass(frozen=True)
@@ -37,6 +50,7 @@ def collect_rss_sources(
     *,
     window_start: datetime,
     extract_full_text: bool = True,
+    source_nom: str | None = None,
 ) -> CollectionReport:
     """Collecte les flux RSS actifs depuis `window_start` : le flux borne lui-même le haut."""
     eng = target_engine or default_engine
@@ -48,58 +62,93 @@ def collect_rss_sources(
     failed: list[str] = []
 
     with Session(eng) as session:
-        sources = session.exec(
-            select(Source).where(col(Source.est_actif).is_(True), Source.methode_collecte == "rss")
-        ).all()
+        requete = select(Source).where(
+            col(Source.est_actif).is_(True), Source.methode_collecte == "rss"
+        )
+        if source_nom is not None:
+            requete = requete.where(col(Source.nom) == source_nom)
+        sources = session.exec(requete).all()
+        if source_nom is not None and not sources:
+            raise ValueError(f"Aucune source RSS active ne porte le nom {source_nom!r}")
         existing_urls = set(session.exec(select(RawArticle.url)).all())
 
         for source in sources:
             if source.id is None:
                 continue
-            try:
-                resp = httpx.get(
-                    source.url_flux, headers=DEFAULT_HEADERS, timeout=15.0, follow_redirects=True
-                )
-                resp.raise_for_status()
-            except httpx.HTTPError:
-                failed.append(source.nom)
-                continue
-
-            feed = feedparser.parse(resp.text)
-            for entry in feed.entries:
-                url = str(entry.get("link") or "").strip()
-                title = str(entry.get("title") or "").strip()
-                pub_date = parse_entry_date(entry)
-                # La profondeur se mesure sur tout ce que le flux publie, y compris le déjà-collecté
-                if pub_date is not None and (plus_ancienne is None or pub_date < plus_ancienne):
-                    plus_ancienne = pub_date
-                if not url or not title or url in existing_urls:
-                    skipped += 1
-                    continue
-
-                if pub_date is None or pub_date < window_start:
-                    skipped += 1
-                    continue
-
-                summary = str(entry.get("summary") or "")
-                extrait = (
-                    extract_public_text(url, fallback=summary)
-                    if extract_full_text
-                    else summary[:4000].strip()
-                )
-
-                session.add(
-                    RawArticle(
-                        source_id=source.id,
-                        url=url,
-                        titre=title,
-                        extrait_public=extrait,
-                        date_publication=pub_date,
-                        statut_traitement="brut",
+            page = 1
+            pages_vues: set[tuple[tuple[str, str, str], ...]] = set()
+            while True:
+                url_flux = source.url_flux if page == 1 else _url_page(source.url_flux, page)
+                try:
+                    resp = httpx.get(
+                        url_flux, headers=DEFAULT_HEADERS, timeout=15.0, follow_redirects=True
                     )
+                    resp.raise_for_status()
+                except httpx.HTTPError:
+                    if page == 1:
+                        failed.append(source.nom)
+                    # Une page suivante inaccessible n'invalide pas la page 1 collectée.
+                    break
+
+                feed = feedparser.parse(resp.text)
+                if not feed.entries:
+                    break
+                empreinte = tuple(
+                    (
+                        str(entry.get("link") or ""),
+                        str(entry.get("title") or ""),
+                        str(entry.get("published") or entry.get("updated") or ""),
+                    )
+                    for entry in feed.entries
                 )
-                existing_urls.add(url)
-                added += 1
+                # Certains flux ignorent `paged` et renvoient la page 1 à l'infini.
+                if empreinte in pages_vues:
+                    break
+                pages_vues.add(empreinte)
+
+                dates = [
+                    d for d in (parse_entry_date(entry) for entry in feed.entries) if d is not None
+                ]
+                if dates:
+                    plus_ancienne_page = min(dates)
+                    if plus_ancienne is None or plus_ancienne_page < plus_ancienne:
+                        plus_ancienne = plus_ancienne_page
+
+                for entry in feed.entries:
+                    url = str(entry.get("link") or "").strip()
+                    title = str(entry.get("title") or "").strip()
+                    pub_date = parse_entry_date(entry)
+                    if not url or not title or url in existing_urls:
+                        skipped += 1
+                        continue
+
+                    if pub_date is None or pub_date < window_start:
+                        skipped += 1
+                        continue
+
+                    summary = str(entry.get("summary") or "")
+                    extrait = (
+                        extract_public_text(url, fallback=summary)
+                        if extract_full_text
+                        else summary[:4000].strip()
+                    )
+
+                    session.add(
+                        RawArticle(
+                            source_id=source.id,
+                            url=url,
+                            titre=title,
+                            extrait_public=extrait,
+                            date_publication=pub_date,
+                            statut_traitement="brut",
+                        )
+                    )
+                    existing_urls.add(url)
+                    added += 1
+
+                if not dates or min(dates) < window_start or page >= MAX_PAGES:
+                    break
+                page += 1
 
         session.commit()
 
