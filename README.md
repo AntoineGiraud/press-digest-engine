@@ -118,13 +118,14 @@ uv run press-digest seed                     # synchronise le profil (et --demo 
 uv run press-digest collect                  # la journée en cours (3 jours le lundi)
 uv run press-digest collect --last 5         # rattrape 5 jours calendaires
 uv run press-digest collect --from 2026-12-01  # rattrape depuis cette date incluse
-uv run press-digest collect --last 90 --source "Source RSS"  # une source, toutes ses pages
+uv run press-digest collect vale --last 90  # les sources contenant « vale », toutes leurs pages
 uv run press-digest analyze                  # analyse les lots en attente
 uv run press-digest analyze --rejouer-erreurs    # renvoie au LLM les lots restés en échec
 uv run press-digest render                   # le document du jour ; voir « Une période rendue » ci-dessous
 ```
 
-`--source` filtre par nom exact ; les pages RSS suivantes sont sondées automatiquement jusqu'à la borne.
+`PATTERN` (positionnel) filtre les noms de sources du YAML sans tenir compte de la casse :
+`collect vale`, `analyze vale`. Les pages RSS suivantes sont sondées automatiquement jusqu'à la borne.
 
 ---
 

@@ -303,6 +303,52 @@ def test_rejouer_les_erreurs_ressort_les_articles_marques(
     assert session_libre(in_memory_engine)
 
 
+def test_une_analyse_ciblee_ne_touche_que_les_sources_selectionnees(
+    in_memory_engine: Engine, app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = _base(in_memory_engine, app_settings, 1)
+    with Session(in_memory_engine) as session:
+        source_cible = session.exec(select(Source)).first()
+        assert source_cible is not None and source_cible.id is not None
+        autre = Source(
+            nom="Autre média",
+            categorie="presse",
+            methode_collecte="rss",
+            url_flux="https://autre.example/rss",
+        )
+        session.add(autre)
+        session.flush()
+        assert autre.id is not None
+        autre_article = RawArticle(
+            source_id=autre.id,
+            url="https://autre.example/article",
+            titre="Article autre",
+            extrait_public="Extrait",
+            date_publication=datetime.now(UTC),
+        )
+        session.add(autre_article)
+        session.flush()
+        assert autre_article.id is not None
+        autre_id = autre_article.id
+        nom_cible = source_cible.nom
+        session.commit()
+
+    stats = get_analysis_stats(target_engine=in_memory_engine, source_noms=(nom_cible,))
+    assert stats[STATUT_BRUT] == 1
+
+    monkeypatch.setattr(pipeline, "_call_llm", lambda *args, **kwargs: _digest_lot(args[2]))
+    bilan = run_analysis(
+        target_engine=in_memory_engine,
+        app_settings=app_settings,
+        source_noms=(nom_cible,),
+    )
+
+    statuts = _statuts(in_memory_engine)
+    assert statuts[ids[0]] == STATUT_FILTRE
+    assert statuts[autre_id] == STATUT_BRUT
+    assert bilan.articles_analyses == 1
+
+
 def session_libre(engine: Engine) -> bool:
     """Rien ne reste en `brut` ni en `erreur_analyse` après un rejeu réussi."""
     statuts = set(_statuts(engine).values())

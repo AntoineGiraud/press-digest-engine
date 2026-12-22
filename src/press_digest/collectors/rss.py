@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from time import struct_time
@@ -50,7 +51,7 @@ def collect_rss_sources(
     *,
     window_start: datetime,
     extract_full_text: bool = True,
-    source_nom: str | None = None,
+    source_noms: Sequence[str] | None = None,
 ) -> CollectionReport:
     """Collecte les flux RSS actifs depuis `window_start` : le flux borne lui-même le haut."""
     eng = target_engine or default_engine
@@ -62,14 +63,16 @@ def collect_rss_sources(
     failed: list[str] = []
 
     with Session(eng) as session:
+        if source_noms is not None:
+            source_noms = tuple(source_noms)
         requete = select(Source).where(
             col(Source.est_actif).is_(True), Source.methode_collecte == "rss"
         )
-        if source_nom is not None:
-            requete = requete.where(col(Source.nom) == source_nom)
+        if source_noms is not None:
+            requete = requete.where(col(Source.nom).in_(source_noms))
         sources = session.exec(requete).all()
-        if source_nom is not None and not sources:
-            raise ValueError(f"Aucune source RSS active ne porte le nom {source_nom!r}")
+        if source_noms is not None and not sources:
+            raise ValueError(f"Aucune source RSS active ne correspond à {source_noms!r}")
         existing_urls = set(session.exec(select(RawArticle.url)).all())
 
         for source in sources:

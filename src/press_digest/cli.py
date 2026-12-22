@@ -36,6 +36,15 @@ from press_digest.report.summary import (
 app = typer.Typer(help="Moteur de veille presse quotidienne assistée par IA.")
 
 
+def _source_names_for_pattern(pattern: str | None) -> tuple[str, ...] | None:
+    if pattern is None:
+        return None
+    sources = settings.load_sources(pattern)
+    if not sources:
+        raise ValueError(f"Aucune source du profil ne contient {pattern!r}.")
+    return tuple(source.nom for source in sources)
+
+
 @app.command("check-profile")
 def check_profile(
     sonder_flux: Annotated[
@@ -146,6 +155,10 @@ def seed(
 
 @app.command()
 def collect(
+    pattern: Annotated[
+        str | None,
+        typer.Argument(help="Chaîne dans le nom des sources à cibler (insensible à la casse)."),
+    ] = None,
     last: Annotated[
         int | None,
         typer.Option("--last", help="Derniers jours couverts, inclus, dans le fuseau du profil."),
@@ -157,12 +170,14 @@ def collect(
     no_extract: bool = typer.Option(
         False, help="Ne garde que le résumé RSS sans télécharger la page."
     ),
-    source: Annotated[
-        str | None,
-        typer.Option("--source", help="Nom exact d'une source RSS active."),
-    ] = None,
 ) -> None:
     """Collecte les articles publiés sur une période (la journée en cours, 3 jours le lundi)."""
+    try:
+        source_noms = _source_names_for_pattern(pattern)
+    except ValueError as exc:
+        typer.secho(f"ERREUR — {exc}", fg=typer.colors.RED)
+        raise typer.Exit(code=2) from exc
+
     edition = settings.load_profile_config().edition
     if last is not None and date_from is not None:
         typer.secho("ERREUR — choisissez `--last` ou `--from`, pas les deux.", fg=typer.colors.RED)
@@ -185,7 +200,7 @@ def collect(
         report = collect_rss_sources(
             window_start=periode.start,
             extract_full_text=not no_extract,
-            source_nom=source,
+            source_noms=source_noms,
         )
     except ValueError as exc:
         typer.secho(f"ERREUR — {exc}", fg=typer.colors.RED)
@@ -210,6 +225,10 @@ def collect(
 
 @app.command()
 def analyze(
+    pattern: Annotated[
+        str | None,
+        typer.Argument(help="Chaîne dans le nom des sources à cibler (insensible à la casse)."),
+    ] = None,
     max_articles: Annotated[
         int | None,
         typer.Option(help="Plafond optionnel d'articles à traiter (illimité par défaut)."),
@@ -227,13 +246,19 @@ def analyze(
     ] = False,
 ) -> None:
     """Analyse les articles en attente via LLM et alimente la revue du jour."""
+    try:
+        source_noms = _source_names_for_pattern(pattern)
+    except ValueError as exc:
+        typer.secho(f"ERREUR — {exc}", fg=typer.colors.RED)
+        raise typer.Exit(code=2) from exc
+
     statuts_cibles: tuple[str, ...] = ()
     if rejouer_erreurs:
         statuts_cibles += (STATUT_ERREUR,)
     if rejouer_non_classes:
         statuts_cibles += (STATUT_NON_CLASSE,)
 
-    stats = get_analysis_stats()
+    stats = get_analysis_stats(source_noms=source_noms)
     typer.echo(
         f"État de la base : {stats[STATUT_BRUT]} à traiter (brut) | "
         f"{stats[STATUT_FILTRE]} déjà retenus | {stats[STATUT_IGNORE]} ignorés | "
@@ -250,6 +275,7 @@ def analyze(
         max_articles=max_articles,
         batch_size=batch_size,
         retry_statuts=statuts_cibles,
+        source_noms=source_noms,
     )
     if bilan.revue_id is None:
         typer.echo("Analyse sans effet : aucun article dans les statuts demandés.")

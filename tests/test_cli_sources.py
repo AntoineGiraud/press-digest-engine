@@ -1,0 +1,79 @@
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+import press_digest.cli as cli
+from press_digest.ai.pipeline import AnalysisReport
+from press_digest.cli import app
+from press_digest.collectors.rss import CollectionReport
+from press_digest.config import Settings
+
+
+def _stats() -> dict[str, int | bool]:
+    return {
+        "brut": 1,
+        "filtre": 0,
+        "ignore": 0,
+        "erreur_analyse": 0,
+        "non_classe": 0,
+        "revue_today": False,
+    }
+
+
+def test_collect_pattern_cible_les_sources_du_yaml(
+    app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "settings", app_settings)
+    apres_appel: dict[str, Any] = {}
+
+    def faux_collect(**kwargs: Any) -> CollectionReport:
+        apres_appel.update(kwargs)
+        return CollectionReport(
+            added=0,
+            skipped=0,
+            window_start=kwargs["window_start"],
+            window_end=datetime.now(UTC),
+        )
+
+    monkeypatch.setattr(cli, "collect_rss_sources", faux_collect)
+    resultat = CliRunner().invoke(app, ["collect", "dReE", "--last", "1", "--no-extract"])
+
+    assert resultat.exit_code == 0, resultat.stdout
+    assert apres_appel["source_noms"] == ("DREES",)
+
+
+def test_analyze_pattern_transmet_les_sources_ciblees(
+    app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "settings", app_settings)
+    appel_stats: dict[str, Any] = {}
+    appel_analyse: dict[str, Any] = {}
+
+    def faux_stats(**kwargs: Any) -> dict[str, int | bool]:
+        appel_stats.update(kwargs)
+        return _stats()
+
+    def faux_analyse(**kwargs: Any) -> AnalysisReport:
+        appel_analyse.update(kwargs)
+        return AnalysisReport(revue_id=None)
+
+    monkeypatch.setattr(cli, "get_analysis_stats", faux_stats)
+    monkeypatch.setattr(cli, "run_analysis", faux_analyse)
+    resultat = CliRunner().invoke(app, ["analyze", "dReE"])
+
+    assert resultat.exit_code == 0, resultat.stdout
+    assert appel_stats["source_noms"] == ("DREES",)
+    assert appel_analyse["source_noms"] == ("DREES",)
+
+
+@pytest.mark.parametrize("commande", ["collect", "analyze"])
+def test_pattern_sans_source_est_refuse(
+    commande: str, app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "settings", app_settings)
+    resultat = CliRunner().invoke(app, [commande, "introuvable"])
+
+    assert resultat.exit_code == 2
+    assert "Aucune source du profil ne contient" in resultat.stdout

@@ -76,17 +76,26 @@ ERREURS_FATALES: tuple[type[Exception], ...] = (
 )
 
 
-def get_analysis_stats(target_engine: Engine | None = None) -> dict[str, int | bool]:
-    """État des lieux avant analyse : un compteur par statut de traitement."""
+def _source_filter(source_noms: Sequence[str] | None):
+    if source_noms is None:
+        return None
+    return col(RawArticle.source_id).in_(select(Source.id).where(col(Source.nom).in_(source_noms)))
+
+
+def get_analysis_stats(
+    target_engine: Engine | None = None,
+    source_noms: Sequence[str] | None = None,
+) -> dict[str, int | bool]:
+    """Compteurs par statut, éventuellement limités aux sources de `source_noms`."""
     eng = target_engine or default_engine
     with Session(eng) as session:
-        compteurs = dict(
-            session.exec(
-                select(RawArticle.statut_traitement, func.count()).group_by(
-                    col(RawArticle.statut_traitement)
-                )
-            ).all()
+        requete = select(RawArticle.statut_traitement, func.count()).group_by(
+            col(RawArticle.statut_traitement)
         )
+        filtre = _source_filter(source_noms)
+        if filtre is not None:
+            requete = requete.where(filtre)
+        compteurs = dict(session.exec(requete).all())
         revue_today = (
             session.exec(
                 select(RevuePresse).where(RevuePresse.date_edition == date.today())
@@ -416,12 +425,14 @@ def run_analysis(
     retry_statuts: tuple[str, ...] = (),
     tentatives: int = 3,
     sleeper: Callable[[float], None] = sleep,
+    source_noms: Sequence[str] | None = None,
 ) -> AnalysisReport:
     """Analyse les articles en attente par lots et complète la revue du jour.
 
     `window_start` / `window_end` : la fenêtre réellement appliquée par la collecte. Sans elles, la
     période couverte est prise sur les articles retenus (`min(date_collecte)`). `retry_statuts`
     élargit la sélection aux statuts d'échec pour rejouer explicitement une passe précédente.
+    `source_noms` limite les articles aux sources sélectionnées dans le profil.
     """
     eng = target_engine or default_engine
     cfg = app_settings or settings
@@ -440,6 +451,9 @@ def run_analysis(
 
     with Session(eng) as session:
         query = select(RawArticle).where(col(RawArticle.statut_traitement).in_(statuts_cibles))
+        filtre = _source_filter(source_noms)
+        if filtre is not None:
+            query = query.where(filtre)
         # Le tri par date de publication garde les reprises d'un même événement dans le même lot :
         # sans lui, l'ordre d'insertion (source par source) les répartissait sur plusieurs appels.
         query = query.order_by(col(RawArticle.date_publication).desc())
@@ -447,14 +461,17 @@ def run_analysis(
         if start is not None:
             # § 4.B du cahier : une édition quotidienne ne doit pas ressortir un rattrapage ancien
             query = query.where(col(RawArticle.date_publication) >= start)
-            hors_fenetre = session.exec(
+            requete_hors_fenetre = (
                 select(func.count())
                 .select_from(RawArticle)
                 .where(
                     col(RawArticle.statut_traitement).in_(statuts_cibles),
                     col(RawArticle.date_publication) < start,
                 )
-            ).one()
+            )
+            if filtre is not None:
+                requete_hors_fenetre = requete_hors_fenetre.where(filtre)
+            hors_fenetre = session.exec(requete_hors_fenetre).one()
         if max_articles is not None:
             # Un plafond garde les parutions les plus récentes, pas les premières insérées
             query = query.limit(max_articles)

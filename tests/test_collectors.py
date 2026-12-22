@@ -138,7 +138,7 @@ def test_un_flux_hors_fenetre_ne_collecte_rien(
     assert report.skipped == len(rss_sources)
 
 
-def test_source_et_pagination_limitent_la_collecte(
+def test_sources_et_pagination_limitent_la_collecte(
     in_memory_engine: Engine, app_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seed_from_profile(target_engine=in_memory_engine, app_settings=app_settings)
@@ -171,7 +171,7 @@ def test_source_et_pagination_limitent_la_collecte(
         target_engine=in_memory_engine,
         window_start=maintenant - timedelta(days=3),
         extract_full_text=False,
-        source_nom="DREES",
+        source_noms=("DREES",),
     )
 
     assert report.added == 2
@@ -190,7 +190,7 @@ def test_pagination_s_arret_si_le_flux_repete_sa_page_1(
     with Session(in_memory_engine) as session:
         source = session.exec(select(Source).where(Source.methode_collecte == "rss")).first()
         assert source is not None and source.url_flux is not None
-        source_nom = source.nom
+        nom_source = source.nom
         base = source.url_flux
         page2 = f"{base}?paged=2"
         flux = _feed([("recent", maintenant - timedelta(hours=2))], "unique")
@@ -207,7 +207,7 @@ def test_pagination_s_arret_si_le_flux_repete_sa_page_1(
         target_engine=in_memory_engine,
         window_start=maintenant - timedelta(days=1),
         extract_full_text=False,
-        source_nom=source_nom,
+        source_noms=(nom_source,),
     )
 
     assert report.added == 1

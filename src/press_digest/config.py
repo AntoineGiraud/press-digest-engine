@@ -80,9 +80,14 @@ class Settings(BaseSettings):
         data = yaml.safe_load((self.profile_dir / "themes.yaml").read_text(encoding="utf-8"))
         return [ThemeConfig.model_validate(t) for t in data["thematiques"]]
 
-    def load_sources(self) -> list[SourceConfig]:
+    def load_sources(self, pattern: str | None = None) -> list[SourceConfig]:
+        """Charge les sources du profil, filtrées par sous-chaîne de leur nom si demandée."""
         data = yaml.safe_load((self.profile_dir / "sources.yaml").read_text(encoding="utf-8"))
-        return [SourceConfig.model_validate(s) for s in data["sources"]]
+        sources = data["sources"]
+        if pattern is not None:
+            recherche = pattern.casefold()
+            sources = [s for s in sources if recherche in s["nom"].casefold()]
+        return [SourceConfig.model_validate(s) for s in sources]
 
 
 settings = Settings()
