@@ -32,3 +32,12 @@
 - La une respecte le filtre de priorité.
 - HTML archivé dans le profil, hors base de données.
 - Collecte et analyse ciblables par source, avec suivi des pages RSS.
+
+## v0.6.0 — 2026-12-23
+
+- [Tag v0.6.0](https://github.com/AntoineGiraud/press-digest-engine/releases/tag/v0.6.0)
+- CLI modulaire et progression RSS par source ; `run-daily` retiré.
+- Rendu navigateur autonome JSON/JS, plus léger, avec échos, opportunités, volumes et filtres.
+- Une priorise les sujets neufs ; opportunités canoniques dédupliquées, maximum 3 par sujet.
+- Version email/Resend supprimée : une archive navigateur unique, preview identique à l’archive.
+- Changements visibles : cartes repliées par défaut, formats non canoniques rejetés puis rejoués.

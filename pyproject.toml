@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "press-digest-engine"
-version = "0.1.0"
+version = "0.6.0"
 description = "Moteur de veille presse quotidienne assistée par IA"
 readme = "README.md"
 requires-python = ">=3.12"
