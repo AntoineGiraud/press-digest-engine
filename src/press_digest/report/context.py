@@ -85,6 +85,35 @@ def _articles_par_sujet(
     return groupes
 
 
+def _sources_precedentes(
+    session: Session, sujet_ids: Sequence[int], debut: datetime
+) -> dict[int, list[dict[str, Any]]]:
+    """Articles publiés avant la période, groupés par sujet puis par source."""
+    if not sujet_ids:
+        return {}
+    rows = session.exec(
+        select(RawArticle, Source)
+        .join(Source, col(RawArticle.source_id) == col(Source.id))
+        .where(
+            col(RawArticle.sujet_id).in_(sujet_ids),
+            col(RawArticle.date_publication) < debut,
+        )
+        .order_by(col(RawArticle.date_publication).desc())
+    ).all()
+    groupes: dict[int, dict[str, list[dict[str, str]]]] = {}
+    for article, source in rows:
+        if article.sujet_id is None:
+            continue
+        date_str = article.date_publication.strftime("%d/%m") if article.date_publication else ""
+        groupes.setdefault(article.sujet_id, {}).setdefault(source.nom, []).append(
+            {"date": date_str, "titre": article.titre, "url": article.url}
+        )
+    return {
+        sujet_id: [{"name": name, "articles": articles} for name, articles in sources.items()]
+        for sujet_id, sources in groupes.items()
+    }
+
+
 def _a_la_une(
     items: dict[int, dict[str, Any]], sujets: Sequence[Sujet], maximum: int
 ) -> list[dict[str, Any]]:
@@ -262,6 +291,7 @@ def payload_navigateur(contexte: dict[str, Any]) -> dict[str, Any]:
         sujet = item["sujet"]
         if sujet.id is None:
             return None
+        previous_sources = contexte.get("previous_sources_by_subject", {}).get(sujet.id, [])
         subject = {
             "id": sujet.id,
             "section_id": section_id,
@@ -279,6 +309,8 @@ def payload_navigateur(contexte: dict[str, Any]) -> dict[str, Any]:
                 {"name": name, "articles": articles}
                 for name, articles in item["sources_grouped"].items()
             ],
+            "is_echo": bool(previous_sources),
+            "previous_sources": previous_sources,
         }
         subjects.append(subject)
         return subject
@@ -341,7 +373,7 @@ def contexte_periode(
     sujets = [sujets_par_id[i] for i in sujet_ids if i in sujets_par_id]
     une_journee = periode.jours == 1
 
-    return _assemble(
+    contexte = _assemble(
         session,
         profile_cfg,
         entete=EnteteEdition(
@@ -359,3 +391,7 @@ def contexte_periode(
         puce=puce_periode(periode),
         titre=libelle_periode(periode),
     )
+    contexte["previous_sources_by_subject"] = _sources_precedentes(
+        session, sujet_ids, periode.start
+    )
+    return contexte

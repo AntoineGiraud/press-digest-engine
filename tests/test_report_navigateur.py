@@ -2,13 +2,14 @@
 
 import json
 import re
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
 from press_digest.config import Settings
-from press_digest.db.models import OpportuniteCom, RawArticle, RevuePresse
+from press_digest.db.models import OpportuniteCom, RawArticle, RevuePresse, Source
 from press_digest.db.seed import seed_from_profile
 from press_digest.report.context import contexte_periode, payload_navigateur
 from press_digest.report.render import (
@@ -55,6 +56,76 @@ def test_le_payload_normalise_les_sujets_et_les_references(
     json.dumps(payload)
 
 
+def test_le_payload_signale_les_echos_et_groupe_les_sources_precedentes(
+    base: Engine, app_settings: Settings
+) -> None:
+    with Session(base) as session:
+        theme_id, source_id = _ids_de_base(session)
+        echo = _sujet(session, theme_id, source_id, "Sujet écho", "actu")
+        nouveau = _sujet(session, theme_id, source_id, "Sujet neuf", "actu")
+        assert echo.id is not None and nouveau.id is not None
+        source = session.get(Source, source_id)
+        assert source is not None
+        source_name = source.nom
+        archive = Source(
+            nom="Archive",
+            categorie="presse",
+            methode_collecte="rss",
+            url_flux="https://archive.example.org/flux",
+        )
+        session.add(archive)
+        session.commit()
+        assert archive.id is not None
+        for source_id_precedent, url, titre, quand in (
+            (
+                source_id,
+                "https://e.org/echo-ancien-1",
+                "Ancien 1",
+                datetime(2026, 11, 1, tzinfo=UTC),
+            ),
+            (
+                archive.id,
+                "https://e.org/echo-ancien-2",
+                "Ancien 2",
+                datetime(2026, 11, 2, tzinfo=UTC),
+            ),
+            (
+                source_id,
+                "https://e.org/echo-ancien-3",
+                "Ancien 3",
+                datetime(2026, 10, 1, tzinfo=UTC),
+            ),
+        ):
+            session.add(
+                RawArticle(
+                    source_id=source_id_precedent,
+                    sujet_id=echo.id,
+                    url=url,
+                    titre=titre,
+                    date_publication=quand,
+                    date_collecte=quand,
+                    statut_traitement="filtre",
+                )
+            )
+        session.commit()
+        contexte = contexte_periode(session, app_settings.load_profile_config(), PERIODE)
+        payload = payload_navigateur(contexte)
+
+    subjects = {item["id"]: item for item in payload["subjects"]}
+    assert subjects[echo.id]["is_echo"] is True
+    previous_by_name = {
+        source["name"]: source["articles"] for source in subjects[echo.id]["previous_sources"]
+    }
+    assert set(previous_by_name) == {source_name, archive.nom}
+    assert [article["titre"] for article in previous_by_name[source_name]] == [
+        "Ancien 1",
+        "Ancien 3",
+    ]
+    assert previous_by_name[archive.nom][0]["date"] == "02/11"
+    assert subjects[nouveau.id]["is_echo"] is False
+    assert subjects[nouveau.id]["previous_sources"] == []
+
+
 def test_les_deux_archives_sont_separees(base: Engine, app_settings: Settings) -> None:
     with Session(base) as session:
         theme_id, source_id = _ids_de_base(session)
@@ -75,6 +146,11 @@ def test_les_deux_archives_sont_separees(base: Engine, app_settings: Settings) -
     assert "data-copy-text" not in navigateur_html
     assert "const searchText = new Map" in navigateur_html
     assert "card.hidden = !show" in navigateur_html
+    assert '<body class="compact-mode"' in navigateur_html
+    assert "Tout déplier" in navigateur_html
+    assert 'id="opportunites"' not in navigateur_html
+    assert "opportunities-list" not in navigateur_html
+    assert "const oppsBySubject = new Map()" in navigateur_html
     assert "<script src=" not in navigateur_html
     assert "<link " not in navigateur_html
 

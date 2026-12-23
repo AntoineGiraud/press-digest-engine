@@ -189,7 +189,7 @@
         .une-item a { color: #0f172a; text-decoration: none; font-weight: 600; }
         .une-meta { color: #64748b; font-size: 12px; }
         .une-justification { color: #475569; font-size: 12.5px; }
-        .theme-section h2, .opportunites h2 {
+        .theme-section h2 {
             color: var(--primary);
             font-size: 15px;
             text-transform: uppercase;
@@ -198,7 +198,6 @@
             padding-bottom: 6px;
             margin: 26px 0 14px;
         }
-        .opportunites h2 { color: var(--accent); border-bottom: 2px solid var(--accent); margin-top: 28px; }
         .empty-msg { color: #94a3b8; font-size: 13px; font-style: italic; margin: 0; }
         .opp-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px; }
         .opp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
@@ -208,14 +207,87 @@
         .urgency-week { background: #dbeafe; color: #1e40af; }
         .urgency-fond { background: #f1f5f9; color: #475569; }
         .format-badge { background: #e2e8f0; color: #334155; font-weight: 600; }
-        .opp-link { font-size: 11px; color: var(--primary); font-weight: 600; }
-        .opp-subject { color: #64748b; font-size: 12px; margin-bottom: 4px; }
         .opp-angle { font-weight: 600; color: #0f172a; margin-bottom: 4px; }
         .opp-message { color: #475569; }
         body.compact-mode .sujet-card:not(.is-open) .sujet-detail,
         body:not(.compact-mode) .sujet-card.is-closed .sujet-detail { display: none; }
         .sujet-head:hover .sujet-toggle { color: #475569; }
         .copy-btn:hover { background: #e2e8f0; }
+        /* --- Échos (reprises tardives) --- */
+        .sujet-card.is-echo {
+            background: #f8fafc;
+            border-left-color: #cbd5e1;
+        }
+        .sujet-card.is-echo.prio-1 { border-left-color: #fca5a5; }
+        .sujet-card.is-echo.prio-2 { border-left-color: #fcd34d; }
+        .sujet-card.is-echo .sujet-title-text { color: #64748b; font-weight: 500; }
+        .sujet-card.is-echo .prio-badge { opacity: 0.45; }
+
+        .echo-badge {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-left: 6px;
+            color: #64748b;
+            background: #e2e8f0;
+            vertical-align: middle;
+        }
+
+        /* --- Sources précédentes (déjà vu) --- */
+        .prev-sources {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dashed #e2e8f0;
+        }
+        .prev-sources-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            margin-bottom: 4px;
+        }
+        .prev-sources .source-pills { margin-top: 0; }
+        .prev-sources .source-pills summary {
+            background: #f1f5f9;
+            color: #64748b;
+            border-color: #e2e8f0;
+            font-weight: 500;
+        }
+
+        /* --- Opportunités intégrées dans la carte --- */
+        .opp-pill {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 1px 6px;
+            border-radius: 999px;
+            margin-left: 6px;
+            background: #fef3c7;
+            color: #b45309;
+            vertical-align: middle;
+        }
+        .opp-drawer {
+            margin-top: 10px;
+            border: 1px solid #fde68a;
+            border-radius: 6px;
+            background: #fffbeb;
+            padding: 6px 10px;
+        }
+        .opp-drawer summary {
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 700;
+            color: #b45309;
+            list-style: none;
+        }
+        .opp-drawer .opp-card {
+            margin: 8px 0 0;
+            background: #ffffff;
+        }
+
         html { scroll-behavior: smooth; }
         @media print {
             body { background: #ffffff !important; padding: 0 !important; }
@@ -225,7 +297,7 @@
     </style>
 </head>
 
-<body style="--primary: {{ config.affichage.couleur_primaire }}; --accent: {{ config.affichage.couleur_accent }};" data-impact-label="{{ config.affichage.label_impact_cible }}">
+<body class="compact-mode" style="--primary: {{ config.affichage.couleur_primaire }}; --accent: {{ config.affichage.couleur_accent }};" data-impact-label="{{ config.affichage.label_impact_cible }}">
     <div class="page">
         <header class="edition-header">
             <h1>
@@ -262,7 +334,7 @@
                     {% endfor %}
                     <span id="filter-count" class="filter-count"></span>
                     <input id="search-input" class="search" type="search" placeholder="Filtrer par mot-clé..." />
-                    <button id="compact-toggle" class="compact-toggle no-print" type="button">Vue compacte</button>
+                    <button id="compact-toggle" class="compact-toggle no-print" type="button">Tout déplier</button>
                 </div>
                 {% endif %}
             </section>
@@ -275,7 +347,6 @@
                 <button type="button" class="chip" data-filter-theme="{{ theme_label }}" title="Ne garder que ce thème">{{ theme_label }} ({{ items | length }})</button>
                 {% endif %}
                 {% endfor %}
-                {% if opportunites %}<button type="button" class="chip" data-filter-section="opportunites" title="Ne garder que les opportunités">Opportunités ({{ opportunites | length }})</button>{% endif %}
                 {% if etudes %}<button type="button" class="chip" data-filter-section="etudes" title="Ne garder que les études">Études ({{ etudes | length }})</button>{% endif %}
                 {% if veille %}<button type="button" class="chip" data-filter-section="veille" title="Ne garder que la veille associative">{{ config.affichage.label_veille_ecosysteme }} ({{ veille | length }})</button>{% endif %}
             </nav>
@@ -307,12 +378,6 @@
                 {% if not veille %}<p class="empty-msg">Aucune prise de position associative nouvelle sur la période.</p>{% endif %}
             </section>
 
-            {% if opportunites %}
-            <section id="opportunites" class="opportunites" data-block="opportunites">
-                <h2>Opportunités de communication</h2>
-                <div id="opportunities-list"></div>
-            </section>
-            {% endif %}
         </main>
     </div>
 
@@ -321,6 +386,12 @@
         (function () {
             const data = JSON.parse(document.getElementById("digest-data").textContent);
             const subjectsById = new Map(data.subjects.map((subject) => [String(subject.id), subject]));
+            const oppsBySubject = new Map();
+            (data.opportunities || []).forEach((opp) => {
+                const key = String(opp.subject_id);
+                if (!oppsBySubject.has(key)) oppsBySubject.set(key, []);
+                oppsBySubject.get(key).push(opp);
+            });
 
             function element(tag, className, text) {
                 const node = document.createElement(tag);
@@ -362,7 +433,7 @@
 
             function renderSubject(subject) {
                 const section = subject.section_id.startsWith("theme-") ? "theme" : subject.section_id;
-                const card = element("article", `sujet-card prio-${subject.priority}`);
+                const card = element("article", `sujet-card prio-${subject.priority}${subject.is_echo ? " is-echo" : ""}`);
                 card.id = `sujet-${subject.id}`;
                 card.dataset.prio = subject.priority;
                 card.dataset.theme = subject.theme;
@@ -373,9 +444,12 @@
                 const toggle = element("button", "sujet-toggle no-print", "▶");
                 toggle.type = "button";
                 toggle.title = "Plier / déplier ce sujet";
-                toggle.setAttribute("aria-expanded", "true");
+                toggle.setAttribute("aria-expanded", "false");
                 toggle.setAttribute("aria-controls", `sujet-detail-${subject.id}`);
                 title.append(toggle, priorityBadge(subject.priority), element("span", "sujet-title-text", subject.title));
+                if (subject.is_echo) title.appendChild(element("span", "echo-badge", "Écho"));
+                const opps = oppsBySubject.get(String(subject.id)) || [];
+                if (opps.length) title.appendChild(element("span", "opp-pill", `💡 ${opps.length}`));
                 if (subject.status === "nouveau_developpement") title.appendChild(element("span", "follow-badge", "Suivi"));
                 if (section !== "theme") title.appendChild(element("span", "theme-badge", subject.theme));
                 const copy = element("button", "copy-btn no-print", "Copier");
@@ -407,6 +481,34 @@
                 }
                 if (subject.reserves) detail.appendChild(element("p", "reserves", `⚠ ${subject.reserves}`));
                 renderSources(detail, subject.sources);
+                if (subject.previous_sources && subject.previous_sources.length) {
+                    const prevWrap = element("div", "prev-sources");
+                    prevWrap.appendChild(element("div", "prev-sources-label", "Déjà couvert précédemment"));
+                    renderSources(prevWrap, subject.previous_sources);
+                    detail.appendChild(prevWrap);
+                }
+
+                if (opps.length) {
+                    const drawer = element("details", "opp-drawer");
+                    const label = opps.length > 1 ? `💡 ${opps.length} opportunités de communication` : "💡 1 opportunité de communication";
+                    drawer.appendChild(element("summary", "", label));
+                    opps.forEach((entry) => {
+                        const oppCard = element("div", "opp-card");
+                        const head = element("div", "opp-head");
+                        const badges = element("div", "opp-badges");
+                        const urgencyClass = entry.urgency === "Immédiat" ? "urgency-immediate" : (entry.urgency === "Cette semaine" ? "urgency-week" : "urgency-fond");
+                        badges.append(
+                            element("span", `opp-badge ${urgencyClass}`, entry.urgency),
+                            element("span", "opp-badge format-badge", capitalize(entry.format.replaceAll("_", " "))),
+                        );
+                        head.appendChild(badges);
+                        const msg = element("div", "opp-message");
+                        msg.append(element("strong", "", "Message clé : "), document.createTextNode(entry.message));
+                        oppCard.append(head, element("div", "opp-angle", entry.angle), msg);
+                        drawer.appendChild(oppCard);
+                    });
+                    detail.appendChild(drawer);
+                }
                 card.append(head, detail);
                 return card;
             }
@@ -414,10 +516,11 @@
             data.sections.forEach((section) => {
                 const container = document.getElementById(section.id)?.querySelector(".subject-list");
                 if (!container) return;
-                section.subject_ids.forEach((id) => {
-                    const subject = subjectsById.get(String(id));
-                    if (subject) container.appendChild(renderSubject(subject));
-                });
+                const sorted = section.subject_ids
+                    .map((id) => subjectsById.get(String(id)))
+                    .filter(Boolean)
+                    .sort((a, b) => Number(Boolean(a.is_echo)) - Number(Boolean(b.is_echo)) || a.priority - b.priority);
+                sorted.forEach((subject) => container.appendChild(renderSubject(subject)));
             });
 
             const frontPage = document.getElementById("front-page-list");
@@ -439,40 +542,10 @@
                 });
             }
 
-            const opportunities = document.getElementById("opportunities-list");
-            if (opportunities) {
-                data.opportunities.forEach((entry) => {
-                    const subject = subjectsById.get(String(entry.subject_id));
-                    const card = element("article", "opp-card");
-                    card.dataset.theme = entry.theme;
-                    card.dataset.section = "opportunites";
-                    const head = element("div", "opp-head");
-                    const badges = element("div", "opp-badges");
-                    const urgencyClass = entry.urgency === "Immédiat" ? "urgency-immediate" : (entry.urgency === "Cette semaine" ? "urgency-week" : "urgency-fond");
-                    badges.append(
-                        element("span", `opp-badge ${urgencyClass}`, entry.urgency),
-                        element("span", "opp-badge format-badge", capitalize(entry.format.replaceAll("_", " "))),
-                    );
-                    const link = element("a", "opp-link", "↳ Voir le sujet");
-                    link.setAttribute("href", `#sujet-${entry.subject_id}`);
-                    head.append(badges, link);
-                    const message = element("div", "opp-message");
-                    message.append(element("strong", "", "Message clé : "), document.createTextNode(entry.message));
-                    card.append(
-                        head,
-                        element("div", "opp-subject", `Sujet : ${subject?.title || ""}`),
-                        element("div", "opp-angle", entry.angle),
-                        message,
-                    );
-                    opportunities.appendChild(card);
-                });
-            }
-
             const filterCount = document.getElementById("filter-count");
             const searchInput = document.getElementById("search-input");
             const compactBtn = document.getElementById("compact-toggle");
             const cards = Array.from(document.querySelectorAll(".sujet-card"));
-            const oppCards = Array.from(document.querySelectorAll(".opp-card"));
             const uneItems = Array.from(document.querySelectorAll(".une-item"));
             const blocks = Array.from(document.querySelectorAll("[data-block]"));
             const prioChips = Array.from(document.querySelectorAll("[data-filter-prio]"));
@@ -500,18 +573,12 @@
                 const q = state.query.trim().toLowerCase();
                 const filtering = state.prio !== "all" || state.scope !== "" || q.length > 0;
                 let subjects = 0;
-                let opportunities = 0;
 
                 cards.forEach((card) => {
                     const textOk = !q || searchText.get(card).includes(q);
                     const show = prioAllows(card) && scopeAllows(card) && textOk;
                     card.hidden = !show;
                     if (show) subjects += 1;
-                });
-                oppCards.forEach((card) => {
-                    const show = scopeAllows(card);
-                    card.hidden = !show;
-                    if (show) opportunities += 1;
                 });
                 uneItems.forEach((li) => {
                     li.hidden = !(prioAllows(li) && scopeAllows(li));
@@ -521,7 +588,7 @@
                         block.hidden = false;
                         return;
                     }
-                    const items = Array.from(block.querySelectorAll(".sujet-card, .opp-card, .une-item"));
+                    const items = Array.from(block.querySelectorAll(".sujet-card, .une-item"));
                     block.hidden = !items.some((el) => !el.hidden);
                 });
 
@@ -529,11 +596,8 @@
                     if (!filtering) {
                         filterCount.textContent = "";
                     } else {
-                        const onOpps = state.scope === "section:opportunites";
-                        const n = onOpps ? opportunities : subjects;
-                        const total = onOpps ? oppCards.length : cards.length;
-                        const word = onOpps ? (n > 1 ? "opportunités affichées" : "opportunité affichée") : (n > 1 ? "sujets affichés" : "sujet affiché");
-                        filterCount.textContent = `${n} / ${total} ${word}`;
+                        const word = subjects > 1 ? "sujets affichés" : "sujet affiché";
+                        filterCount.textContent = `${subjects} / ${cards.length} ${word}`;
                     }
                 }
                 prioChips.forEach((btn) => btn.classList.toggle("is-active", btn.dataset.filterPrio === state.prio));
@@ -606,7 +670,7 @@
                         const toggle = card.querySelector(".sujet-toggle");
                         if (toggle) toggle.setAttribute("aria-expanded", String(!compact));
                     });
-                    compactBtn.textContent = compact ? "Vue détaillée" : "Vue compacte";
+                    compactBtn.textContent = compact ? "Tout déplier" : "Tout replier";
                 });
             }
 
