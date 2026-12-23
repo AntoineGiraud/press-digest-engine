@@ -30,6 +30,7 @@ from press_digest.report.render import (
     render_periode_html,
 )
 from press_digest.report.summary import periode_summary
+from test_report_rubriques import payload_de
 
 # 7 jours calendaires du fuseau de l'édition, bornes incluses
 PERIODE = Periode.entre_dates(date(2026, 12, 1), date(2026, 12, 7), "Europe/Paris")
@@ -195,10 +196,12 @@ def test_cartes_listent_seulement_les_articles_publies_dans_la_plage(
             _article(session, source_id, f"https://e.org/dehors-{i}", DEHORS, sujet=sujet)
 
     _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
-    texte = flat(html)
+    payload = payload_de(html)
+    sujet = next(item for item in payload["subjects"] if item["title"] == "Sujet suivi")
+    titres = [article["titre"] for source in sujet["sources"] for article in source["articles"]]
 
-    assert "Article dedans-0" in texte and "Article dedans-1" in texte
-    assert "Article dehors-" not in texte
+    assert "Article dedans-0" in titres and "Article dedans-1" in titres
+    assert not any(titre.startswith("Article dehors-") for titre in titres)
 
 
 def test_suit_un_sujet_jamais_publie_mais_porte_par_un_article_de_la_plage(
@@ -446,14 +449,12 @@ def test_date_unique_rend_une_journee_sans_plage(
     assert resultat.exit_code == 0, resultat.stdout
     assert "Le 3 déc. 2026 : 1 article(s) publié(s), 1 sujet(s) retenu(s)." in resultat.stdout
     assert "le 3 déc. 2026" in flat(sortie.read_text(encoding="utf-8"))
-    # L'email garde son archive statique ; le preview et la seconde archive sont navigateur.
     archive = app_settings.profile_dir / "data" / "revues-presse" / "recap_2026-12-03.html"
-    archive_navigateur = archive.with_name(f"{archive.stem}_navigateur{archive.suffix}")
-    assert archive.read_text(encoding="utf-8") != sortie.read_text(encoding="utf-8")
-    assert archive_navigateur.read_text(encoding="utf-8") == sortie.read_text(encoding="utf-8")
+    assert archive.read_text(encoding="utf-8") == sortie.read_text(encoding="utf-8")
+    assert list(archive.parent.iterdir()) == [archive]
     assert 'id="digest-data"' in sortie.read_text(encoding="utf-8")
     assert "Archivé dans" in resultat.stdout
-    assert "Navigateur archivé dans" in resultat.stdout
+    assert "Navigateur archivé dans" not in resultat.stdout
 
 
 def test_preview_refuse_d_ecraser_une_archive(
@@ -470,7 +471,7 @@ def test_preview_refuse_d_ecraser_une_archive(
 
     assert resultat.exit_code == 2
     assert not archive.exists()
-    assert "distinct des archives email et navigateur" in resultat.stdout
+    assert "distinct de l'archive HTML" in resultat.stdout
 
 
 def test_from_sans_to_couvre_jusqua_aujourdhui(

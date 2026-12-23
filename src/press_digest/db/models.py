@@ -92,7 +92,6 @@ class RevuePresse(SQLModel, table=True):
     # le document ne vit que sur disque. Nullable : `ensure_missing_columns` n'ajoute jamais une
     # colonne NOT NULL à une base existante.
     chemin_fichier: str | None = None
-    envoyee_le: datetime | None = None
 
 
 class RevueSujet(SQLModel, table=True):

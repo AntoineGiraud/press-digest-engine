@@ -14,7 +14,7 @@ from press_digest.db.seed import seed_from_profile
 from press_digest.report.render import render_periode_html
 
 # Fabriques du test des rubriques : même base, mêmes sujets
-from test_report_rubriques import PERIODE, _ids_de_base, _sujet, flat
+from test_report_rubriques import PERIODE, _ids_de_base, _sujet, payload_de
 
 
 @pytest.fixture
@@ -25,7 +25,7 @@ def base(in_memory_engine: Engine, app_settings: Settings) -> Engine:
 
 def _edition(base: Engine, app_settings: Settings) -> str:
     _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
-    return flat(html)
+    return html
 
 
 def _une_de_chaque_rubrique(session: Session) -> dict[str, int]:
@@ -62,11 +62,6 @@ def _libelle(session: Session) -> str:
     return theme.libelle
 
 
-def _carte(texte: str, amorce: str, index: int) -> str:
-    """Le bloc HTML d'une carte, à partir de son `id="sujet-N"` ou de sa classe de carte."""
-    return texte.split(amorce)[index].split('<div id="sujet-')[0].split('<div class="opp-card"')[0]
-
-
 def test_chaque_carte_de_sujet_porte_sa_theme_et_sa_rubrique(
     base: Engine,
     app_settings: Settings,
@@ -75,16 +70,19 @@ def test_chaque_carte_de_sujet_porte_sa_theme_et_sa_rubrique(
         ids = _une_de_chaque_rubrique(session)
         libelle = _libelle(session)
 
-    texte = _edition(base, app_settings)
+    html = _edition(base, app_settings)
+    payload = payload_de(html)
+    subjects = {subject["id"]: subject for subject in payload["subjects"]}
 
     for key, section in (("actu", "theme"), ("etude", "etudes"), ("veille", "veille")):
-        carte = _carte(texte, f'<div id="sujet-{ids[key]}"', 1)
-        assert 'class="sujet-card"' in carte
-        assert f'data-section="{section}"' in carte
-        assert f'data-theme="{libelle}"' in carte
-        # La ligne de titre est la zone de repli, le bouton porte l'état pour le clavier
-        assert 'class="sujet-head"' in carte
-        assert 'class="sujet-toggle no-print" aria-expanded="true"' in carte
+        subject = subjects[ids[key]]
+        assert subject["theme"] == libelle
+        if section == "theme":
+            assert subject["section_id"].startswith("theme-")
+        else:
+            assert subject["section_id"] == section
+    assert "card.dataset.theme = subject.theme;" in html
+    assert "card.dataset.section = section;" in html
 
 
 def test_une_opportunite_herite_de_la_theme_de_son_sujet(
@@ -92,13 +90,16 @@ def test_une_opportunite_herite_de_la_theme_de_son_sujet(
     app_settings: Settings,
 ) -> None:
     with Session(base) as session:
-        _une_de_chaque_rubrique(session)
+        ids = _une_de_chaque_rubrique(session)
         libelle = _libelle(session)
 
-    carte = _carte(_edition(base, app_settings), 'class="opp-card"', 1)
+    html = _edition(base, app_settings)
+    payload = payload_de(html)
+    opportunity = next(
+        entry for entry in payload["opportunities"] if entry["subject_id"] == ids["actu"]
+    )
 
-    assert f'data-theme="{libelle}"' in carte
-    assert 'data-section="opportunites"' in carte
+    assert opportunity["theme"] == libelle
 
 
 def test_la_une_aligne_ses_entrees_sur_celles_du_theme(
@@ -106,15 +107,19 @@ def test_la_une_aligne_ses_entrees_sur_celles_du_theme(
     app_settings: Settings,
 ) -> None:
     with Session(base) as session:
-        _une_de_chaque_rubrique(session)
+        ids = _une_de_chaque_rubrique(session)
         libelle = _libelle(session)
 
-    texte = _edition(base, app_settings)
+    html = _edition(base, app_settings)
+    payload = payload_de(html)
+    entry = next(entry for entry in payload["front_page"] if entry["subject_id"] == ids["actu"])
 
-    assert f'class="une-item" data-theme="{libelle}" data-section="une" data-prio="1"' in texte
-    # Sans `data-prio` lu côté JS, la une resterait entière au clic sur P3 ou P4
-    assert "el.dataset.prio === state.prio" in texte
-    assert "prioAllows(li) && scopeAllows(li)" in texte
+    assert entry["theme"] == libelle
+    assert "item.dataset.theme = entry.theme;" in html
+    assert 'item.dataset.section = "une";' in html
+    assert "item.dataset.prio = subject.priority;" in html
+    assert "el.dataset.prio === state.prio" in html
+    assert "prioAllows(li) && scopeAllows(li)" in html
 
 
 def test_l_acces_rapide_filtre_au_lieu_de_naviguer(
@@ -128,7 +133,7 @@ def test_l_acces_rapide_filtre_au_lieu_de_naviguer(
     texte = _edition(base, app_settings)
 
     assert f'data-filter-theme="{libelle}"' in texte
-    for section in ("opportunites", "etudes", "veille"):
+    for section in ("etudes", "veille"):
         assert f'data-filter-section="{section}"' in texte
     # Plus de lien d'ancre dans la barre d'accès rapide : elle filtre, elle ne déplace plus la page
     assert 'href="#theme-' not in texte
@@ -144,7 +149,7 @@ def test_chaque_bloc_se_declare_au_filtre(
 
     texte = _edition(base, app_settings)
 
-    for bloc in ("une", "theme", "rubrique", "opportunites"):
+    for bloc in ("une", "theme", "rubrique"):
         assert f'data-block="{bloc}"' in texte
 
 
@@ -156,7 +161,7 @@ def test_le_script_declare_le_compteur_depuis_le_debut(
     texte = _edition(base, app_settings)
 
     assert 'const filterCount = document.getElementById("filter-count")' in texte
-    assert 'class="chip chip-prio" data-filter-prio="all"' in texte
+    assert 'data-filter-prio="all"' in texte
     # Le repli par carte se joue sur ces deux classes, sinon « Vue compacte » reste tout ou rien
     assert ".sujet-card:not(.is-open) .sujet-detail" in texte
     assert ".sujet-card.is-closed .sujet-detail" in texte

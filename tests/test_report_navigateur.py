@@ -12,12 +12,8 @@ from press_digest.config import Settings
 from press_digest.db.models import OpportuniteCom, RawArticle, RevuePresse, Source
 from press_digest.db.seed import seed_from_profile
 from press_digest.report.context import contexte_periode, payload_navigateur
-from press_digest.report.render import (
-    chemin_de_l_archive,
-    chemin_de_l_archive_navigateur,
-    render_periode_documents,
-)
-from test_report_rubriques import PERIODE, _ids_de_base, _sujet
+from press_digest.report.render import chemin_de_l_archive, render_periode_html
+from test_report_rubriques import PERIODE, _ids_de_base, _sujet, payload_de
 
 
 @pytest.fixture
@@ -132,39 +128,35 @@ def test_le_payload_signale_les_echos_et_groupe_les_sources_precedentes(
     assert subjects[nouveau.id]["previous_sources"] == []
 
 
-def test_les_deux_archives_sont_separees(base: Engine, app_settings: Settings) -> None:
+def test_l_archive_unique_est_la_version_navigateur(base: Engine, app_settings: Settings) -> None:
     with Session(base) as session:
         theme_id, source_id = _ids_de_base(session)
         _sujet(session, theme_id, source_id, "Sujet des archives", "actu")
 
-    _, email_html, navigateur_html = render_periode_documents(
-        PERIODE, target_engine=base, app_settings=app_settings
-    )
-    email_path = chemin_de_l_archive(PERIODE, app_settings=app_settings)
-    navigateur_path = chemin_de_l_archive_navigateur(PERIODE, app_settings=app_settings)
+    _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
+    archive_path = chemin_de_l_archive(PERIODE, app_settings=app_settings)
+    navigateur_path = archive_path.with_name(f"{archive_path.stem}_navigateur{archive_path.suffix}")
 
-    assert email_path.read_text(encoding="utf-8") == email_html
-    assert navigateur_path.read_text(encoding="utf-8") == navigateur_html
-    assert email_path != navigateur_path
-    assert 'class="sujet-card"' in email_html
-    assert 'id="sujet-' not in navigateur_html
-    assert 'id="digest-data"' in navigateur_html
-    assert "data-copy-text" not in navigateur_html
-    assert "const searchText = new Map" in navigateur_html
-    assert "card.hidden = !show" in navigateur_html
-    assert '<body class="compact-mode"' in navigateur_html
-    assert "Tout déplier" in navigateur_html
-    assert 'id="opportunites"' not in navigateur_html
-    assert "opportunities-list" not in navigateur_html
-    assert "const oppsBySubject = new Map()" in navigateur_html
-    assert ".une-item.is-echo a" in navigateur_html
-    assert 'une-item${subject.is_echo ? " is-echo" : ""}' in navigateur_html
-    assert "<script src=" not in navigateur_html
-    assert "<link " not in navigateur_html
+    assert archive_path.read_text(encoding="utf-8") == html
+    assert not navigateur_path.exists()
+    assert 'id="sujet-' not in html
+    assert 'id="digest-data"' in html
+    assert "data-copy-text" not in html
+    assert "const searchText = new Map" in html
+    assert "card.hidden = !show" in html
+    assert '<body class="compact-mode"' in html
+    assert "Tout déplier" in html
+    assert 'id="opportunites"' not in html
+    assert "opportunities-list" not in html
+    assert "const oppsBySubject = new Map()" in html
+    assert ".une-item.is-echo a" in html
+    assert 'une-item${subject.is_echo ? " is-echo" : ""}' in html
+    assert "<script src=" not in html
+    assert "<link " not in html
 
     with Session(base) as session:
         revue = session.exec(select(RevuePresse)).one()
-    assert revue.chemin_fichier == email_path.relative_to(app_settings.profile_dir).as_posix()
+    assert revue.chemin_fichier == archive_path.relative_to(app_settings.profile_dir).as_posix()
 
 
 def test_le_json_embarque_echappe_et_conserve_les_donnees(
@@ -181,7 +173,7 @@ def test_le_json_embarque_echappe_et_conserve_les_donnees(
         session.commit()
         sujet_id = sujet.id
 
-    _, _, html = render_periode_documents(PERIODE, target_engine=base, app_settings=app_settings)
+    _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
     match = re.search(
         r'<script type="application/json" id="digest-data">(.*?)</script>', html, re.S
     )
@@ -202,9 +194,7 @@ def test_le_navigateur_expose_les_macros_et_les_filtres_nouveaute(
         theme_id, source_id = _ids_de_base(session)
         _sujet(session, theme_id, source_id, "Sujet avec macros", "actu")
 
-    _, email_html, html = render_periode_documents(
-        PERIODE, target_engine=base, app_settings=app_settings
-    )
+    _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
 
     assert 'data-filter-echo="true"' in html
     assert 'data-filter-opportunities="true"' in html
@@ -223,8 +213,6 @@ def test_le_navigateur_expose_les_macros_et_les_filtres_nouveaute(
     assert "sectionSummaries.forEach" in html
     assert html.count("cleanTitle(subject.title)") == 2
     assert r'title.replace(/^P[1-4]\s*[—–-]\s*/i, "")' in html
-    assert "data-filter-echo" not in email_html
-    assert "data-filter-opportunities" not in email_html
 
 
 def test_le_payload_conserve_le_titre_source_avant_nettoyage_au_rendu(
@@ -238,7 +226,7 @@ def test_le_payload_conserve_le_titre_source_avant_nettoyage_au_rendu(
         payload = payload_navigateur(contexte)
 
     assert payload["subjects"][0]["title"] == titre
-    _, _, html = render_periode_documents(PERIODE, target_engine=base, app_settings=app_settings)
+    _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
     assert "cleanTitle(subject.title)" in html
 
 
@@ -275,14 +263,13 @@ def test_la_une_affiche_le_nombre_d_articles_ou_la_source_unique(
     assert entries[multiple_id]["article_count"] == 3
     assert entries[unique_id]["article_count"] == 1
 
-    _, email_html, navigateur_html = render_periode_documents(
-        PERIODE, target_engine=base, app_settings=app_settings
-    )
-    email_flat = re.sub(r"\s+", " ", email_html)
-    assert "— 3 articles, 03/12" in email_flat
-    assert f"— {source_name}, 03/12" in email_flat
-    assert "entry.article_count > 1" in navigateur_html
-    assert "const sourceLabel" in navigateur_html
+    _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
+    rendered_entries = {entry["subject_id"]: entry for entry in payload_de(html)["front_page"]}
+    assert rendered_entries[multiple_id]["article_count"] == 3
+    assert rendered_entries[unique_id]["article_count"] == 1
+    assert rendered_entries[unique_id]["media"] == source_name
+    assert "entry.article_count > 1" in html
+    assert "const sourceLabel" in html
 
 
 def test_opportunites_sont_selectionnees_et_libellees(base: Engine, app_settings: Settings) -> None:
@@ -320,11 +307,11 @@ def test_opportunites_sont_selectionnees_et_libellees(base: Engine, app_settings
         "Format inconnu",
     ]
 
-    _, email_html, navigateur_html = render_periode_documents(
-        PERIODE, target_engine=base, app_settings=app_settings
-    )
-    assert email_html.count('class="opp-card"') == 3
-    assert "Publication réseaux sociaux" in email_html
-    assert "Communiqué de presse" in email_html
-    assert "Format inconnu" in email_html
-    assert "entry.format_label" in navigateur_html
+    _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
+    rendered_opportunities = payload_de(html)["opportunities"]
+    assert [entry["format_label"] for entry in rendered_opportunities] == [
+        "Publication réseaux sociaux",
+        "Communiqué de presse",
+        "Format inconnu",
+    ]
+    assert "entry.format_label" in html

@@ -4,6 +4,7 @@ Une étude ou une prise de position associative quitte sa rubrique thématique :
 se raconter deux fois dans l'édition.
 """
 
+import json
 import re
 from datetime import UTC, date, datetime
 
@@ -23,6 +24,15 @@ DEDANS = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
 def flat(html: str) -> str:
     return re.sub(r"\s+", " ", html)
+
+
+def payload_de(html: str) -> dict:
+    """Extrait le payload JSON embarqué dans le HTML navigateur."""
+    match = re.search(
+        r'<script type="application/json" id="digest-data">(.*?)</script>', html, re.S
+    )
+    assert match is not None
+    return json.loads(match.group(1))
 
 
 @pytest.fixture
@@ -84,18 +94,15 @@ def test_etudes_et_veille_quittent_leurs_rubriques_thematiques(
         actu = _sujet(session, theme_id, source_id, "Vote a l assemblee", "actu").id
 
     _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
-    texte = flat(html)
+    payload = payload_de(html)
+    subjects = {subject["id"]: subject for subject in payload["subjects"]}
 
-    section_etudes = texte.split('id="etudes"')[1].split("</section>")[0]
-    section_veille = texte.split('id="veille"')[1].split("</section>")[0]
-    themes = texte.split('id="etudes"')[0]
-
-    assert f'id="sujet-{etude}"' in section_etudes
-    assert f'id="sujet-{associatif}"' in section_veille
-    assert f'id="sujet-{actu}"' in themes
-    # Un sujet, une fiche : les trois ne vivent qu'a un seul endroit du document
+    assert subjects[etude]["section_id"] == "etudes"
+    assert subjects[associatif]["section_id"] == "veille"
+    assert subjects[actu]["section_id"].startswith("theme-")
+    # Un sujet, une fiche : chaque identifiant n'appartient qu'à une section.
     for sujet_id in (etude, associatif, actu):
-        assert texte.count(f'id="sujet-{sujet_id}"') == 1
+        assert sum(sujet_id in section["subject_ids"] for section in payload["sections"]) == 1
 
 
 def test_les_deux_rubriques_se_disent_meme_vides(base: Engine, app_settings: Settings) -> None:
@@ -116,9 +123,10 @@ def test_la_une_liste_les_infos_prioritaires_sans_depasser_le_plafond(
         fond = _sujet(session, theme_id, source_id, "Sujet P3", "actu", priorite=3).id
 
     _, html = render_periode_html(PERIODE, target_engine=base, app_settings=app_settings)
-    texte = flat(html)
+    payload = payload_de(html)
 
     plafond = app_settings.load_profile_config().edition.a_la_une_max
-    assert texte.count("data-une") == plafond
-    assert "Sujet P3" not in texte.split("</ol>")[0]
-    assert f'id="sujet-{fond}"' in texte  # le P3 reste dans sa rubrique thématique
+    front_page_ids = [entry["subject_id"] for entry in payload["front_page"]]
+    assert len(front_page_ids) == plafond
+    assert fond not in front_page_ids
+    assert fond in {subject["id"] for subject in payload["subjects"]}
