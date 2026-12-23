@@ -2,8 +2,16 @@ from datetime import UTC, date, datetime
 from typing import Annotated
 
 import typer
+from rich.progress import (
+    BarColumn,
+    Progress,
+    SpinnerColumn,
+    TaskID,
+    TextColumn,
+    TimeElapsedColumn,
+)
 
-from press_digest.collectors.rss import collect_rss_sources
+from press_digest.collectors.rss import CollectionProgress, collect_rss_sources
 from press_digest.config import settings
 from press_digest.period import Periode, jour
 from press_digest.report.dates import fr_datetime, libelle_periode
@@ -54,11 +62,45 @@ def collect(
         raise typer.Exit(code=2) from exc
 
     try:
-        report = collect_rss_sources(
-            window_start=periode.start,
-            extract_full_text=not no_extract,
-            source_noms=source_noms,
-        )
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TextColumn("{task.completed}/{task.total} source(s)"),
+            TimeElapsedColumn(),
+            TextColumn("{task.fields[source]}"),
+        ) as progress:
+            task_id: TaskID | None = None
+
+            def on_progress(state: CollectionProgress) -> None:
+                nonlocal task_id
+                if task_id is None:
+                    progress.console.print(f"Collecte de {state.total_sources} source(s) RSS...")
+                    if state.total_sources:
+                        task_id = progress.add_task(
+                            "Collecte RSS...", total=state.total_sources, source=""
+                        )
+                    return
+
+                if state.source_done:
+                    description = "en erreur" if state.source_failed else "terminée"
+                else:
+                    description = f"page {state.current_page}"
+                progress.update(
+                    task_id,
+                    completed=state.completed_sources,
+                    description=(
+                        f"{description} · +{state.added} nouveaux, {state.skipped} ignorés"
+                    ),
+                    source=state.current_source or "",
+                )
+
+            report = collect_rss_sources(
+                window_start=periode.start,
+                extract_full_text=not no_extract,
+                source_noms=source_noms,
+                progress_callback=on_progress,
+            )
     except ValueError as exc:
         typer.secho(f"ERREUR — {exc}", fg=typer.colors.RED)
         raise typer.Exit(code=2) from exc

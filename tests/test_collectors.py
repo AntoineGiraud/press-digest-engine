@@ -3,11 +3,12 @@ from email.utils import format_datetime
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
-from press_digest.collectors.rss import collect_rss_sources
+from press_digest.collectors.rss import CollectionProgress, collect_rss_sources
 from press_digest.config import Settings
 from press_digest.db.models import RawArticle, Source
 from press_digest.db.seed import seed_from_profile
@@ -51,10 +52,12 @@ def test_la_collecte_restitue_sa_fenetre_appliquee(
             reponses[source.url_flux] = flux
             reponses[f"{source.url_flux}?paged=2"] = flux
 
+    progress: list[CollectionProgress] = []
     report = collect_rss_sources(
         target_engine=in_memory_engine,
         window_start=_fenetre(now),
         extract_full_text=False,
+        progress_callback=progress.append,
     )
 
     # La basse vient de l'appelant, le haut de l'instant du collecteur : microsecondes d'écart
@@ -62,6 +65,9 @@ def test_la_collecte_restitue_sa_fenetre_appliquee(
     assert timedelta(hours=24) <= delta <= timedelta(hours=24, seconds=5)
     # Chaque flux RSS du profil a fourni son article récent
     assert report.added == len(rss_sources)
+    terminees = [event for event in progress if event.source_done]
+    assert len(terminees) == len(rss_sources)
+    assert [event.completed_sources for event in terminees] == list(range(1, len(rss_sources) + 1))
     with Session(in_memory_engine) as session:
         article = session.exec(select(RawArticle)).first()
         assert article is not None
@@ -161,8 +167,10 @@ def test_sources_et_pagination_limitent_la_collecte(
         }
 
     appels: list[str] = []
+    progress: list[CollectionProgress] = []
 
     def fake_get(url: str, **kwargs: Any) -> SimpleNamespace:
+        assert progress[0].total_sources == 1
         appels.append(url)
         return reponses[url]
 
@@ -172,14 +180,65 @@ def test_sources_et_pagination_limitent_la_collecte(
         window_start=maintenant - timedelta(days=3),
         extract_full_text=False,
         source_noms=("DREES",),
+        progress_callback=progress.append,
     )
 
     assert report.added == 2
     assert appels == [base, page2]
+    assert progress[0].current_source is None
+    assert {event.current_page for event in progress if event.current_page is not None} == {1, 2}
+    terminees = [event for event in progress if event.source_done]
+    assert len(terminees) == 1
+    assert terminees[0].completed_sources == 1
+    assert terminees[0].added == 2
+    assert terminees[0].skipped == 1
+    assert not terminees[0].source_failed
     with Session(in_memory_engine) as session:
         articles = session.exec(select(RawArticle)).all()
         assert len(articles) == 2
         assert {article.source_id for article in articles} == {source_id}
+
+
+def test_une_source_en_erreur_termine_sa_progression(
+    in_memory_engine: Engine, app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_from_profile(target_engine=in_memory_engine, app_settings=app_settings)
+    with Session(in_memory_engine) as session:
+        source = session.exec(select(Source).where(Source.nom == "DREES")).one()
+        nom_source = source.nom
+
+    def fake_get(url: str, **kwargs: Any) -> SimpleNamespace:
+        raise httpx.HTTPError("flux indisponible")
+
+    monkeypatch.setattr("press_digest.collectors.rss.httpx.get", fake_get)
+    progress: list[CollectionProgress] = []
+    report = collect_rss_sources(
+        target_engine=in_memory_engine,
+        window_start=_fenetre(datetime.now(UTC)),
+        extract_full_text=False,
+        source_noms=(nom_source,),
+        progress_callback=progress.append,
+    )
+
+    assert report.failed_sources == (nom_source,)
+    assert progress[0].total_sources == 1
+    assert progress[-1].source_done
+    assert progress[-1].source_failed
+    assert progress[-1].completed_sources == 1
+
+
+def test_la_progression_signale_une_collecte_sans_source(in_memory_engine: Engine) -> None:
+    progress: list[CollectionProgress] = []
+    report = collect_rss_sources(
+        target_engine=in_memory_engine,
+        window_start=datetime.now(UTC),
+        extract_full_text=False,
+        progress_callback=progress.append,
+    )
+
+    assert report.added == 0
+    assert len(progress) == 1
+    assert progress[0].total_sources == 0
 
 
 def test_pagination_s_arret_si_le_flux_repete_sa_page_1(

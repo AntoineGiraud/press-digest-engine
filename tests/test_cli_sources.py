@@ -9,7 +9,7 @@ import press_digest.cli.analyze as analyze_command
 import press_digest.cli.collect as collect_command
 from press_digest.ai.pipeline import AnalysisReport
 from press_digest.cli import app
-from press_digest.collectors.rss import CollectionReport
+from press_digest.collectors.rss import CollectionProgress, CollectionReport
 from press_digest.config import Settings
 
 
@@ -33,9 +33,30 @@ def test_collect_pattern_cible_les_sources_du_yaml(
 
     def faux_collect(**kwargs: Any) -> CollectionReport:
         apres_appel.update(kwargs)
+        callback = kwargs["progress_callback"]
+        callback(CollectionProgress(total_sources=1))
+        callback(
+            CollectionProgress(
+                total_sources=1,
+                current_source="DREES",
+                current_page=1,
+                added=2,
+                skipped=1,
+            )
+        )
+        callback(
+            CollectionProgress(
+                total_sources=1,
+                completed_sources=1,
+                current_source="DREES",
+                added=2,
+                skipped=1,
+                source_done=True,
+            )
+        )
         return CollectionReport(
-            added=0,
-            skipped=0,
+            added=2,
+            skipped=1,
             window_start=kwargs["window_start"],
             window_end=datetime.now(UTC),
         )
@@ -45,6 +66,9 @@ def test_collect_pattern_cible_les_sources_du_yaml(
 
     assert resultat.exit_code == 0, resultat.stdout
     assert apres_appel["source_noms"] == ("DREES",)
+    assert "Collecte de 1 source(s) RSS..." in resultat.stdout
+    assert "+2 nouveaux, 1 ignorés" in resultat.stdout
+    assert resultat.stdout.rfind("DREES") > resultat.stdout.rfind("source(s)")
 
 
 def test_analyze_pattern_transmet_les_sources_ciblees(
