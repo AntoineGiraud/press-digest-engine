@@ -189,6 +189,10 @@
         .une-item a { color: #0f172a; text-decoration: none; font-weight: 600; }
         .une-meta { color: #64748b; font-size: 12px; }
         .une-justification { color: #475569; font-size: 12.5px; }
+        .une-item.is-echo a { color: #64748b; font-weight: 500; }
+        .une-item.is-echo .prio-badge { opacity: 0.45; }
+        .une-item.is-echo .une-meta,
+        .une-item.is-echo .une-justification { color: #94a3b8; }
         .theme-section h2 {
             color: var(--primary);
             font-size: 15px;
@@ -528,7 +532,7 @@
                 data.front_page.forEach((entry) => {
                     const subject = subjectsById.get(String(entry.subject_id));
                     if (!subject) return;
-                    const item = element("li", "une-item");
+                    const item = element("li", `une-item${subject.is_echo ? " is-echo" : ""}`);
                     item.dataset.theme = entry.theme;
                     item.dataset.section = "une";
                     item.dataset.prio = subject.priority;
@@ -536,6 +540,7 @@
                     link.setAttribute("href", `#sujet-${subject.id}`);
                     link.dataset.une = "";
                     link.append(priorityBadge(subject.priority), document.createTextNode(subject.title));
+                    if (subject.is_echo) link.appendChild(element("span", "echo-badge", "Écho"));
                     const meta = `— ${entry.media}${entry.date ? `, ${entry.date}` : ""}`;
                     item.append(link, element("span", "une-meta", meta), element("div", "une-justification", subject.justification));
                     frontPage.appendChild(item);

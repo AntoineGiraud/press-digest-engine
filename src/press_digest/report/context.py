@@ -115,11 +115,15 @@ def _sources_precedentes(
 
 
 def _a_la_une(
-    items: dict[int, dict[str, Any]], sujets: Sequence[Sujet], maximum: int
+    items: dict[int, dict[str, Any]],
+    sujets: Sequence[Sujet],
+    maximum: int,
+    echo_ids: set[int] | None = None,
 ) -> list[dict[str, Any]]:
-    """Les infos prioritaires du jour : une sélection d'affichage, pas une décision du modèle."""
+    """Sélectionne les infos prioritaires, avec les échos après les sujets neufs si demandé."""
+    echo_ids = echo_ids or set()
     a_la_une: list[dict[str, Any]] = []
-    for sujet in sorted(sujets, key=lambda s: (s.priorite, s.id or 0)):
+    for sujet in sorted(sujets, key=lambda s: (s.id in echo_ids, s.priorite, s.id or 0)):
         item = items.get(sujet.id) if sujet.id is not None else None
         if item is None or sujet.priorite > 2 or len(a_la_une) >= maximum:
             continue
@@ -170,6 +174,8 @@ def _assemble(
     sources_name_by_id = {s.id: s.nom for s in all_sources if s.id is not None}
 
     sujet_ids = [s.id for s in sujets if s.id is not None]
+    previous_sources_by_subject = _sources_precedentes(session, sujet_ids, fenetre.start)
+    echo_ids = {sujet_id for sujet_id, sources in previous_sources_by_subject.items() if sources}
     articles_par_sujet = _articles_par_sujet(session, sujet_ids, fenetre, axe)
     opps = (
         session.exec(
@@ -217,6 +223,9 @@ def _assemble(
         nb_sujets += 1
 
     a_la_une = _a_la_une(une_seule_fois, sujets, profile_cfg.edition.a_la_une_max)
+    a_la_une_navigateur = _a_la_une(
+        une_seule_fois, sujets, profile_cfg.edition.a_la_une_max, echo_ids
+    )
 
     opportunites = [
         {
@@ -271,11 +280,13 @@ def _assemble(
         "revue": entete,
         "by_theme": by_theme,
         "a_la_une": a_la_une,
+        "a_la_une_navigateur": a_la_une_navigateur,
         "etudes": etudes,
         "veille": veille,
         "opportunites": opportunites,
         "stats": stats_summary,
         "coverage": coverage,
+        "previous_sources_by_subject": previous_sources_by_subject,
         "bilan": BilanPeriode(
             nb_articles=len(perimetre), nb_sujets=nb_sujets, nb_non_analyses=nb_non_analyses
         ),
@@ -332,6 +343,7 @@ def payload_navigateur(contexte: dict[str, Any]) -> dict[str, Any]:
                 subject_ids.append(subject["id"])
         sections.append({"id": section_id, "subject_ids": subject_ids})
 
+    front_page_entries = contexte.get("a_la_une_navigateur", contexte["a_la_une"])
     front_page = [
         {
             "subject_id": entry["sujet"].id,
@@ -339,7 +351,7 @@ def payload_navigateur(contexte: dict[str, Any]) -> dict[str, Any]:
             "date": entry["date"],
             "theme": entry["thematique"],
         }
-        for entry in contexte["a_la_une"]
+        for entry in front_page_entries
         if entry["sujet"].id is not None
     ]
     opportunities = [
@@ -373,7 +385,7 @@ def contexte_periode(
     sujets = [sujets_par_id[i] for i in sujet_ids if i in sujets_par_id]
     une_journee = periode.jours == 1
 
-    contexte = _assemble(
+    return _assemble(
         session,
         profile_cfg,
         entete=EnteteEdition(
@@ -391,7 +403,3 @@ def contexte_periode(
         puce=puce_periode(periode),
         titre=libelle_periode(periode),
     )
-    contexte["previous_sources_by_subject"] = _sources_precedentes(
-        session, sujet_ids, periode.start
-    )
-    return contexte

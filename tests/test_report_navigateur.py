@@ -108,10 +108,16 @@ def test_le_payload_signale_les_echos_et_groupe_les_sources_precedentes(
                 )
             )
         session.commit()
-        contexte = contexte_periode(session, app_settings.load_profile_config(), PERIODE)
+        config = app_settings.load_profile_config()
+        contexte = contexte_periode(session, config, PERIODE)
         payload = payload_navigateur(contexte)
+        config.edition.a_la_une_max = 1
+        contexte_une = contexte_periode(session, config, PERIODE)
+        payload_une = payload_navigateur(contexte_une)
 
     subjects = {item["id"]: item for item in payload["subjects"]}
+    assert [entry["subject_id"] for entry in payload["front_page"]] == [nouveau.id, echo.id]
+    assert [entry["subject_id"] for entry in payload_une["front_page"]] == [nouveau.id]
     assert subjects[echo.id]["is_echo"] is True
     previous_by_name = {
         source["name"]: source["articles"] for source in subjects[echo.id]["previous_sources"]
@@ -151,6 +157,8 @@ def test_les_deux_archives_sont_separees(base: Engine, app_settings: Settings) -
     assert 'id="opportunites"' not in navigateur_html
     assert "opportunities-list" not in navigateur_html
     assert "const oppsBySubject = new Map()" in navigateur_html
+    assert ".une-item.is-echo a" in navigateur_html
+    assert 'une-item${subject.is_echo ? " is-echo" : ""}' in navigateur_html
     assert "<script src=" not in navigateur_html
     assert "<link " not in navigateur_html
 
