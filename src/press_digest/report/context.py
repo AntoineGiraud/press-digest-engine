@@ -253,6 +253,82 @@ def _assemble(
     }
 
 
+def payload_navigateur(contexte: dict[str, Any]) -> dict[str, Any]:
+    """Payload normalisé pour le rendu navigateur, sans objet ORM ni contenu dupliqué."""
+    subjects: list[dict[str, Any]] = []
+    sections: list[dict[str, Any]] = []
+
+    def add_subject(item: dict[str, Any], section_id: str) -> dict[str, Any] | None:
+        sujet = item["sujet"]
+        if sujet.id is None:
+            return None
+        subject = {
+            "id": sujet.id,
+            "section_id": section_id,
+            "title": sujet.titre_synthese,
+            "resume": sujet.resume,
+            "priority": sujet.priorite,
+            "justification": sujet.justification_priorite,
+            "figures": sujet.chiffres_cles,
+            "impact": sujet.impact_cible,
+            "methodology": sujet.methodologie or "",
+            "reserves": sujet.reserves or "",
+            "status": item["statut"],
+            "theme": item["thematique"],
+            "sources": [
+                {"name": name, "articles": articles}
+                for name, articles in item["sources_grouped"].items()
+            ],
+        }
+        subjects.append(subject)
+        return subject
+
+    for index, (_, items) in enumerate(contexte["by_theme"].items(), start=1):
+        section_id = f"theme-{index}"
+        subject_ids = []
+        for item in items:
+            subject = add_subject(item, section_id)
+            if subject is not None:
+                subject_ids.append(subject["id"])
+        sections.append({"id": section_id, "subject_ids": subject_ids})
+
+    for section_id in ("etudes", "veille"):
+        subject_ids = []
+        for item in contexte[section_id]:
+            subject = add_subject(item, section_id)
+            if subject is not None:
+                subject_ids.append(subject["id"])
+        sections.append({"id": section_id, "subject_ids": subject_ids})
+
+    front_page = [
+        {
+            "subject_id": entry["sujet"].id,
+            "media": entry["media"],
+            "date": entry["date"],
+            "theme": entry["thematique"],
+        }
+        for entry in contexte["a_la_une"]
+        if entry["sujet"].id is not None
+    ]
+    opportunities = [
+        {
+            "subject_id": entry["sujet_id"],
+            "theme": entry["thematique"],
+            "format": entry["opp"].format_recommande,
+            "angle": entry["opp"].angle_editorial,
+            "message": entry["opp"].message_principal,
+            "urgency": entry["opp"].degre_urgence,
+        }
+        for entry in contexte["opportunites"]
+    ]
+    return {
+        "subjects": subjects,
+        "sections": sections,
+        "front_page": front_page,
+        "opportunities": opportunities,
+    }
+
+
 def contexte_periode(
     session: Session, profile_cfg: ProfileConfig, periode: Periode, *, axe: Axe = "publication"
 ) -> dict[str, Any]:

@@ -8,7 +8,11 @@ from press_digest.config import settings
 from press_digest.period import Periode, jour
 from press_digest.report.context import Axe
 from press_digest.report.dates import fr_intervalle, libelle_periode
-from press_digest.report.render import chemin_de_l_archive, render_periode_html
+from press_digest.report.render import (
+    chemin_de_l_archive,
+    chemin_de_l_archive_navigateur,
+    render_periode_documents,
+)
 from press_digest.report.summary import derniere_periode_rendue, periode_summary
 
 
@@ -38,9 +42,9 @@ def render(
             "--sur", help="Date filtrée par la période : `publication` (défaut) ou `collecte`."
         ),
     ] = None,
-    output: Annotated[Path, typer.Option(help="Fichier HTML de prévisualisation.")] = Path(
-        "preview_revue.html"
-    ),
+    output: Annotated[
+        Path, typer.Option(help="Fichier HTML de prévisualisation navigateur.")
+    ] = Path("preview_revue.html"),
     archive_name: Annotated[
         str | None,
         typer.Option(help="Nom du fichier d'archive (défaut: recap_<dates>.html)."),
@@ -48,9 +52,10 @@ def render(
 ) -> None:
     """Génère le document d'une journée ou d'une plage de jours (la journée en cours par défaut).
 
-    Le rendu recompose les sujets déjà analysés sans rappeler le LLM : il écrit l'archive dans le
-    profil actif et range son chemin sur la ligne de la période (`revues_presse`). Re-rendre la même
-    période remplace le fichier et la ligne ; une plage différente est sa propre ligne.
+    Le rendu recompose les sujets déjà analysés sans rappeler le LLM : il écrit les archives email
+    et navigateur dans le profil actif et range le chemin email sur la ligne (`revues_presse`).
+    Re-rendre la même période remplace les fichiers et la ligne ; une plage différente est sa
+    propre ligne.
     """
     if date_cible is not None and (
         last is not None or date_from is not None or date_to is not None
@@ -104,7 +109,16 @@ def render(
         typer.secho(f"ERREUR — {exc}", fg=typer.colors.RED)
         raise typer.Exit(code=2) from exc
 
-    bilan, html = render_periode_html(periode, axe=axe, archive_name=archive_name)
+    archive_email = chemin_de_l_archive(periode, name=archive_name)
+    archive_navigateur = chemin_de_l_archive_navigateur(periode, name=archive_name)
+    if output.resolve() in {archive_email.resolve(), archive_navigateur.resolve()}:
+        typer.secho(
+            "ERREUR — `--output` doit être distinct des archives email et navigateur.",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=2)
+
+    bilan, _, html = render_periode_documents(periode, axe=axe, archive_name=archive_name)
     nes = "arrivé" if axe == "collecte" else "publié"
     if bilan.nb_articles == 0:
         typer.secho(
@@ -125,7 +139,8 @@ def render(
             fg=typer.colors.YELLOW,
         )
     typer.echo(f"Rendu dans {output.resolve()}.")
-    typer.echo(f"Archivé dans {chemin_de_l_archive(periode, name=archive_name)}")
+    typer.echo(f"Archivé dans {archive_email} (email)")
+    typer.echo(f"Navigateur archivé dans {archive_navigateur}")
 
 
 def _suggestion_derniere_periode() -> None:

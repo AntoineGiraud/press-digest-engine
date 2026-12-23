@@ -446,10 +446,31 @@ def test_date_unique_rend_une_journee_sans_plage(
     assert resultat.exit_code == 0, resultat.stdout
     assert "Le 3 déc. 2026 : 1 article(s) publié(s), 1 sujet(s) retenu(s)." in resultat.stdout
     assert "le 3 déc. 2026" in flat(sortie.read_text(encoding="utf-8"))
-    # L'archive n'est plus une option : le rendu l'écrit et le CLI le dit
+    # L'email garde son archive statique ; le preview et la seconde archive sont navigateur.
     archive = app_settings.profile_dir / "data" / "revues-presse" / "recap_2026-12-03.html"
-    assert archive.read_text(encoding="utf-8") == sortie.read_text(encoding="utf-8")
+    archive_navigateur = archive.with_name(f"{archive.stem}_navigateur{archive.suffix}")
+    assert archive.read_text(encoding="utf-8") != sortie.read_text(encoding="utf-8")
+    assert archive_navigateur.read_text(encoding="utf-8") == sortie.read_text(encoding="utf-8")
+    assert 'id="digest-data"' in sortie.read_text(encoding="utf-8")
     assert "Archivé dans" in resultat.stdout
+    assert "Navigateur archivé dans" in resultat.stdout
+
+
+def test_preview_refuse_d_ecraser_une_archive(
+    base: Engine,
+    app_settings: Settings,
+    in_memory_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    avec_un_article_ici(base, DEDANS)
+    _boucher_la_cli(monkeypatch, app_settings, in_memory_engine)
+    archive = app_settings.profile_dir / "data" / "revues-presse" / "recap_2026-12-03.html"
+
+    resultat = CliRunner().invoke(app, ["render", "--date", "2026-12-03", "--output", str(archive)])
+
+    assert resultat.exit_code == 2
+    assert not archive.exists()
+    assert "distinct des archives email et navigateur" in resultat.stdout
 
 
 def test_from_sans_to_couvre_jusqua_aujourdhui(

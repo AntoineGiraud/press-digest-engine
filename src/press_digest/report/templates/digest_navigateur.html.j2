@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="{{ config.edition.langue }}">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ config.edition.nom }} — {{ coverage.titre if coverage and coverage.titre else (revue.date_edition |
+        fr_date_courte) }}</title>
+    <style>
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body {
+            margin: 0;
+            padding: 24px 12px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            color: #1e293b;
+            background: #f8fafc;
+            line-height: 1.55;
+        }
+        .page {
+            max-width: 760px;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .edition-header { background: var(--primary); color: #ffffff; padding: 24px 28px; }
+        .edition-header h1 { margin: 0; font-size: 22px; }
+        .edition-date { display: block; margin-top: 6px; font-size: 14px; opacity: .9; }
+        .content { padding: 20px 28px 28px; }
+        .stats {
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 18px;
+            font-size: 13px;
+        }
+        .stats p { margin: 6px 0 0; color: #b45309; font-size: 12.5px; }
+        .categories { color: #475569; font-size: 12px; }
+        .category {
+            display: inline-block;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 2px 8px;
+            margin: 4px 6px 0 0;
+        }
+        .filters {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #cbd5e1;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+        }
+        .filter-count { font-size: 11px; font-weight: 600; }
+        .search {
+            margin-left: auto;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 4px 10px;
+            font-size: 12px;
+            width: 175px;
+            background: #ffffff;
+            color: #0f172a;
+        }
+        .compact-toggle, .copy-btn {
+            cursor: pointer;
+            border: 1px solid #e2e8f0;
+            border-radius: 4px;
+            padding: 2px 7px;
+            font-size: 11px;
+            font-weight: 600;
+            background: #f8fafc;
+            color: #475569;
+        }
+        .compact-toggle { padding: 4px 10px; border-color: #cbd5e1; color: #334155; }
+        .quick-links { margin-bottom: 22px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+        .quick-links > span { color: #64748b; font-weight: 600; }
+        .chip {
+            cursor: pointer;
+            font: inherit;
+            font-size: 12px;
+            border: 1px solid #e2e8f0;
+            border-radius: 4px;
+            padding: 2px 8px;
+            background: #f8fafc;
+            color: var(--primary);
+        }
+        .chip-prio { border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700; }
+        .chip.is-active {
+            background: var(--chip, var(--primary)) !important;
+            border-color: var(--chip, var(--primary)) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 0 2px rgba(15, 23, 42, .22);
+        }
+        .chip.is-active::before { content: "✓\00a0\00a0"; }
+        .chip:not(.is-active):hover { background: #e2e8f0; }
+        .prio-1 { --chip: #dc2626; }
+        .prio-2 { --chip: #d97706; }
+        .prio-3, .prio-4 { --chip: #475569; }
+        .chip.prio-1:not(.is-active) { color: #dc2626; border-color: #dc2626; }
+        .chip.prio-2:not(.is-active) { color: #d97706; border-color: #d97706; }
+        .chip.prio-3:not(.is-active), .chip.prio-4:not(.is-active) { color: #475569; border-color: #475569; }
+        .filter-count:empty { display: none; }
+        .sujet-card {
+            padding: 12px 14px;
+            margin-bottom: 12px;
+            border: 1px solid #e2e8f0;
+            border-left: 3px solid #cbd5e1;
+            border-radius: 6px;
+            background: #ffffff;
+        }
+        .sujet-card.prio-1 { border-left-color: #dc2626; }
+        .sujet-card.prio-2 { border-left-color: #d97706; }
+        .sujet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; cursor: pointer; }
+        .sujet-title { margin: 0 0 6px; font-size: 15px; color: #0f172a; }
+        .sujet-toggle {
+            border: 0;
+            background: none;
+            padding: 0;
+            margin: 0 5px 0 0;
+            cursor: pointer;
+            font-size: 11px;
+            line-height: 1;
+            color: #94a3b8;
+        }
+        .sujet-toggle { transform: rotate(90deg); transition: transform .15s ease; }
+        body.compact-mode .sujet-card:not(.is-open) .sujet-toggle,
+        body:not(.compact-mode) .sujet-card.is-closed .sujet-toggle { transform: none; }
+        .prio-badge {
+            display: inline-block;
+            background: var(--chip, #475569);
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            vertical-align: middle;
+            margin-right: 6px;
+        }
+        .follow-badge, .theme-badge {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-left: 4px;
+        }
+        .follow-badge { color: var(--accent); background: #ffedd5; }
+        .theme-badge { color: var(--primary); background: #eef2ff; }
+        .sujet-resume { margin: 0 0 8px; font-size: 14px; color: #334155; }
+        .methodology, .reserves { margin: 6px 0 0; font-size: 12.5px; color: #475569; }
+        .reserves { color: #b45309; }
+        .key-figures {
+            background: #f8fafc;
+            border-radius: 4px;
+            padding: 8px 10px;
+            font-size: 12.5px;
+            color: #0f172a;
+            margin-bottom: 4px;
+        }
+        .key-figures > div + div { margin-top: 4px; }
+        .source-pills { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+        .source-pills details { font-size: 12px; color: #475569; max-width: 100%; }
+        .source-pills summary {
+            cursor: pointer;
+            list-style: none;
+            display: inline-block;
+            background: #eef2ff;
+            color: var(--primary);
+            border: 1px solid #c7d2fe;
+            border-radius: 6px;
+            padding: 3px 10px;
+            font-weight: 600;
+        }
+        .source-pills ul { margin: 6px 0 0; padding: 10px 14px 10px 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; }
+        .source-pills li { margin-bottom: 5px; }
+        .source-pills li:last-child { margin-bottom: 0; }
+        .source-date { color: #64748b; font-size: 11px; margin-right: 4px; }
+        .source-pills a { color: #1e293b; text-decoration: none; }
+        .a-la-une { border: 1px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin: 22px 0 4px; background: #fffbeb; }
+        .a-la-une h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+        .a-la-une ol { margin: 0; padding-left: 20px; font-size: 13.5px; }
+        .une-item { margin-bottom: 6px; }
+        .une-item a { color: #0f172a; text-decoration: none; font-weight: 600; }
+        .une-meta { color: #64748b; font-size: 12px; }
+        .une-justification { color: #475569; font-size: 12.5px; }
+        .theme-section h2, .opportunites h2 {
+            color: var(--primary);
+            font-size: 15px;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            border-bottom: 1px solid #cbd5e1;
+            padding-bottom: 6px;
+            margin: 26px 0 14px;
+        }
+        .opportunites h2 { color: var(--accent); border-bottom: 2px solid var(--accent); margin-top: 28px; }
+        .empty-msg { color: #94a3b8; font-size: 13px; font-style: italic; margin: 0; }
+        .opp-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px; }
+        .opp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+        .opp-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+        .opp-badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; }
+        .urgency-immediate { background: #fee2e2; color: #991b1b; }
+        .urgency-week { background: #dbeafe; color: #1e40af; }
+        .urgency-fond { background: #f1f5f9; color: #475569; }
+        .format-badge { background: #e2e8f0; color: #334155; font-weight: 600; }
+        .opp-link { font-size: 11px; color: var(--primary); font-weight: 600; }
+        .opp-subject { color: #64748b; font-size: 12px; margin-bottom: 4px; }
+        .opp-angle { font-weight: 600; color: #0f172a; margin-bottom: 4px; }
+        .opp-message { color: #475569; }
+        body.compact-mode .sujet-card:not(.is-open) .sujet-detail,
+        body:not(.compact-mode) .sujet-card.is-closed .sujet-detail { display: none; }
+        .sujet-head:hover .sujet-toggle { color: #475569; }
+        .copy-btn:hover { background: #e2e8f0; }
+        html { scroll-behavior: smooth; }
+        @media print {
+            body { background: #ffffff !important; padding: 0 !important; }
+            .no-print { display: none !important; }
+            .sujet-card, .opp-card { break-inside: avoid; }
+        }
+    </style>
+</head>
+
+<body style="--primary: {{ config.affichage.couleur_primaire }}; --accent: {{ config.affichage.couleur_accent }};" data-impact-label="{{ config.affichage.label_impact_cible }}">
+    <div class="page">
+        <header class="edition-header">
+            <h1>
+                {{ config.edition.nom }}
+                <span class="edition-date">
+                    {% if revue.type_edition == "periode" %}
+                    {% if coverage and coverage.synthese %} {{ coverage.synthese }}{% endif %}
+                    {% else %}
+                    Édition du {{ revue.date_edition | fr_date_courte }}
+                    {% endif %}
+                </span>
+            </h1>
+        </header>
+
+        <main class="content">
+            {% if stats %}
+            <section class="stats" aria-label="Synthèse">
+                <div><strong>Synthèse</strong> {{ stats.total_retenus }} / {{ stats.total_scannes }} articles retenus{% if coverage and coverage.nb_sources %} sur {{ coverage.nb_sources }} sources{% endif %} → <strong>{{ stats.nb_sujets }} sujet(s)</strong></div>
+                {% if coverage and coverage.nb_non_analyses %}
+                <p>⚠ {{ coverage.nb_non_analyses }} article(s) de la période n'ont pas été analysés — relancer avec {{ coverage.hint_rejeu }}.</p>
+                {% endif %}
+                <div class="categories">
+                    {% for cat, vals in stats.par_categorie.items() %}
+                    <span class="category"><strong>{{ cat | capitalize }}</strong> : {{ vals.retenus }}/{{ vals.total }}</span>
+                    {% endfor %}
+                </div>
+                {% if stats.par_priorite %}
+                <div class="filters no-print">
+                    <button type="button" class="chip chip-prio prio-3" data-filter-prio="all" title="Tout réafficher">Tous ({{ stats.nb_sujets }})</button>
+                    {% for p, count in stats.par_priorite.items() %}
+                    {% if count > 0 %}
+                    <button type="button" class="chip chip-prio prio-{{ p }}" data-filter-prio="{{ p }}" title="Filtrer par priorité P{{ p }}">P{{ p }} ({{ count }})</button>
+                    {% endif %}
+                    {% endfor %}
+                    <span id="filter-count" class="filter-count"></span>
+                    <input id="search-input" class="search" type="search" placeholder="Filtrer par mot-clé..." />
+                    <button id="compact-toggle" class="compact-toggle no-print" type="button">Vue compacte</button>
+                </div>
+                {% endif %}
+            </section>
+            {% endif %}
+
+            <nav class="quick-links no-print" aria-label="Accès rapide">
+                <span>Accès rapide :</span>
+                {% for theme_label, items in by_theme.items() %}
+                {% if items %}
+                <button type="button" class="chip" data-filter-theme="{{ theme_label }}" title="Ne garder que ce thème">{{ theme_label }} ({{ items | length }})</button>
+                {% endif %}
+                {% endfor %}
+                {% if opportunites %}<button type="button" class="chip" data-filter-section="opportunites" title="Ne garder que les opportunités">Opportunités ({{ opportunites | length }})</button>{% endif %}
+                {% if etudes %}<button type="button" class="chip" data-filter-section="etudes" title="Ne garder que les études">Études ({{ etudes | length }})</button>{% endif %}
+                {% if veille %}<button type="button" class="chip" data-filter-section="veille" title="Ne garder que la veille associative">{{ config.affichage.label_veille_ecosysteme }} ({{ veille | length }})</button>{% endif %}
+            </nav>
+
+            {% if a_la_une %}
+            <section id="a-la-une" class="a-la-une" data-block="une">
+                <h2>{{ config.affichage.label_a_la_une }}</h2>
+                <ol id="front-page-list"></ol>
+            </section>
+            {% endif %}
+
+            {% for theme_label, items in by_theme.items() %}
+            <section class="theme-section" data-block="theme" id="theme-{{ loop.index }}" data-has-items="{{ 'true' if items else 'false' }}">
+                <h2>{{ theme_label }}</h2>
+                <div class="subject-list"></div>
+                {% if not items %}<p class="empty-msg">Aucune actualité nouvelle retenue sur la période.</p>{% endif %}
+            </section>
+            {% endfor %}
+
+            <section class="theme-section" data-block="rubrique" id="etudes" data-has-items="{{ 'true' if etudes else 'false' }}">
+                <h2>{{ config.affichage.label_rubrique_etudes }}</h2>
+                <div class="subject-list"></div>
+                {% if not etudes %}<p class="empty-msg">Aucune étude nouvelle publiée sur la période.</p>{% endif %}
+            </section>
+
+            <section class="theme-section" data-block="rubrique" id="veille" data-has-items="{{ 'true' if veille else 'false' }}">
+                <h2>{{ config.affichage.label_veille_ecosysteme }}</h2>
+                <div class="subject-list"></div>
+                {% if not veille %}<p class="empty-msg">Aucune prise de position associative nouvelle sur la période.</p>{% endif %}
+            </section>
+
+            {% if opportunites %}
+            <section id="opportunites" class="opportunites" data-block="opportunites">
+                <h2>Opportunités de communication</h2>
+                <div id="opportunities-list"></div>
+            </section>
+            {% endif %}
+        </main>
+    </div>
+
+    <script type="application/json" id="digest-data">{{ payload | tojson }}</script>
+    <script>
+        (function () {
+            const data = JSON.parse(document.getElementById("digest-data").textContent);
+            const subjectsById = new Map(data.subjects.map((subject) => [String(subject.id), subject]));
+
+            function element(tag, className, text) {
+                const node = document.createElement(tag);
+                if (className) node.className = className;
+                if (text !== undefined && text !== null) node.textContent = text;
+                return node;
+            }
+
+            function priorityBadge(priority) {
+                return element("span", `prio-badge prio-${priority}`, `P${priority}`);
+            }
+
+            function capitalize(value) {
+                return value.charAt(0).toUpperCase() + value.slice(1);
+            }
+
+            function renderSources(container, sources) {
+                if (!sources.length) return;
+                const pills = element("div", "source-pills");
+                sources.forEach((source) => {
+                    const details = element("details");
+                    const summary = element("summary", "", `▸ ${source.name} (${source.articles.length})`);
+                    const list = element("ul");
+                    source.articles.forEach((article) => {
+                        const item = element("li");
+                        if (article.date) item.appendChild(element("span", "source-date", `(${article.date})`));
+                        const link = element("a", "", `${article.titre} ↗`);
+                        link.setAttribute("href", article.url);
+                        link.target = "_blank";
+                        link.rel = "noopener";
+                        item.appendChild(link);
+                        list.appendChild(item);
+                    });
+                    details.append(summary, list);
+                    pills.appendChild(details);
+                });
+                container.appendChild(pills);
+            }
+
+            function renderSubject(subject) {
+                const section = subject.section_id.startsWith("theme-") ? "theme" : subject.section_id;
+                const card = element("article", `sujet-card prio-${subject.priority}`);
+                card.id = `sujet-${subject.id}`;
+                card.dataset.prio = subject.priority;
+                card.dataset.theme = subject.theme;
+                card.dataset.section = section;
+
+                const head = element("div", "sujet-head");
+                const title = element("h3", "sujet-title");
+                const toggle = element("button", "sujet-toggle no-print", "▶");
+                toggle.type = "button";
+                toggle.title = "Plier / déplier ce sujet";
+                toggle.setAttribute("aria-expanded", "true");
+                toggle.setAttribute("aria-controls", `sujet-detail-${subject.id}`);
+                title.append(toggle, priorityBadge(subject.priority), element("span", "sujet-title-text", subject.title));
+                if (subject.status === "nouveau_developpement") title.appendChild(element("span", "follow-badge", "Suivi"));
+                if (section !== "theme") title.appendChild(element("span", "theme-badge", subject.theme));
+                const copy = element("button", "copy-btn no-print", "Copier");
+                copy.type = "button";
+                copy.title = "Copier pour partager";
+                head.append(title, copy);
+
+                const detail = element("div", "sujet-detail");
+                detail.id = `sujet-detail-${subject.id}`;
+                detail.appendChild(element("p", "sujet-resume", subject.resume));
+                if (subject.methodology) {
+                    const methodology = element("p", "methodology");
+                    methodology.append(element("strong", "", "Méthodologie : "), document.createTextNode(subject.methodology));
+                    detail.appendChild(methodology);
+                }
+                if (subject.figures || subject.impact) {
+                    const figures = element("div", "key-figures");
+                    if (subject.figures) {
+                        const row = element("div");
+                        row.append(element("strong", "", "Chiffres clés : "), document.createTextNode(subject.figures));
+                        figures.appendChild(row);
+                    }
+                    if (subject.impact) {
+                        const row = element("div");
+                        row.append(element("strong", "", `${document.body.dataset.impactLabel} : `), document.createTextNode(subject.impact));
+                        figures.appendChild(row);
+                    }
+                    detail.appendChild(figures);
+                }
+                if (subject.reserves) detail.appendChild(element("p", "reserves", `⚠ ${subject.reserves}`));
+                renderSources(detail, subject.sources);
+                card.append(head, detail);
+                return card;
+            }
+
+            data.sections.forEach((section) => {
+                const container = document.getElementById(section.id)?.querySelector(".subject-list");
+                if (!container) return;
+                section.subject_ids.forEach((id) => {
+                    const subject = subjectsById.get(String(id));
+                    if (subject) container.appendChild(renderSubject(subject));
+                });
+            });
+
+            const frontPage = document.getElementById("front-page-list");
+            if (frontPage) {
+                data.front_page.forEach((entry) => {
+                    const subject = subjectsById.get(String(entry.subject_id));
+                    if (!subject) return;
+                    const item = element("li", "une-item");
+                    item.dataset.theme = entry.theme;
+                    item.dataset.section = "une";
+                    item.dataset.prio = subject.priority;
+                    const link = element("a");
+                    link.setAttribute("href", `#sujet-${subject.id}`);
+                    link.dataset.une = "";
+                    link.append(priorityBadge(subject.priority), document.createTextNode(subject.title));
+                    const meta = `— ${entry.media}${entry.date ? `, ${entry.date}` : ""}`;
+                    item.append(link, element("span", "une-meta", meta), element("div", "une-justification", subject.justification));
+                    frontPage.appendChild(item);
+                });
+            }
+
+            const opportunities = document.getElementById("opportunities-list");
+            if (opportunities) {
+                data.opportunities.forEach((entry) => {
+                    const subject = subjectsById.get(String(entry.subject_id));
+                    const card = element("article", "opp-card");
+                    card.dataset.theme = entry.theme;
+                    card.dataset.section = "opportunites";
+                    const head = element("div", "opp-head");
+                    const badges = element("div", "opp-badges");
+                    const urgencyClass = entry.urgency === "Immédiat" ? "urgency-immediate" : (entry.urgency === "Cette semaine" ? "urgency-week" : "urgency-fond");
+                    badges.append(
+                        element("span", `opp-badge ${urgencyClass}`, entry.urgency),
+                        element("span", "opp-badge format-badge", capitalize(entry.format.replaceAll("_", " "))),
+                    );
+                    const link = element("a", "opp-link", "↳ Voir le sujet");
+                    link.setAttribute("href", `#sujet-${entry.subject_id}`);
+                    head.append(badges, link);
+                    const message = element("div", "opp-message");
+                    message.append(element("strong", "", "Message clé : "), document.createTextNode(entry.message));
+                    card.append(
+                        head,
+                        element("div", "opp-subject", `Sujet : ${subject?.title || ""}`),
+                        element("div", "opp-angle", entry.angle),
+                        message,
+                    );
+                    opportunities.appendChild(card);
+                });
+            }
+
+            const filterCount = document.getElementById("filter-count");
+            const searchInput = document.getElementById("search-input");
+            const compactBtn = document.getElementById("compact-toggle");
+            const cards = Array.from(document.querySelectorAll(".sujet-card"));
+            const oppCards = Array.from(document.querySelectorAll(".opp-card"));
+            const uneItems = Array.from(document.querySelectorAll(".une-item"));
+            const blocks = Array.from(document.querySelectorAll("[data-block]"));
+            const prioChips = Array.from(document.querySelectorAll("[data-filter-prio]"));
+            const scopeChips = Array.from(document.querySelectorAll("[data-filter-theme], [data-filter-section]"));
+            const searchText = new Map(cards.map((card) => [card, card.textContent.toLowerCase()]));
+            const state = { prio: "all", scope: "", query: "" };
+
+            function chipScope(btn) {
+                return btn.dataset.filterTheme ? `theme:${btn.dataset.filterTheme}` : `section:${btn.dataset.filterSection}`;
+            }
+
+            function prioAllows(el) {
+                return state.prio === "all" || el.dataset.prio === state.prio;
+            }
+
+            function scopeAllows(el) {
+                if (!state.scope) return true;
+                const cut = state.scope.indexOf(":");
+                const kind = state.scope.slice(0, cut);
+                const value = state.scope.slice(cut + 1);
+                return kind === "theme" ? el.dataset.theme === value : el.dataset.section === value;
+            }
+
+            function applyFilters() {
+                const q = state.query.trim().toLowerCase();
+                const filtering = state.prio !== "all" || state.scope !== "" || q.length > 0;
+                let subjects = 0;
+                let opportunities = 0;
+
+                cards.forEach((card) => {
+                    const textOk = !q || searchText.get(card).includes(q);
+                    const show = prioAllows(card) && scopeAllows(card) && textOk;
+                    card.hidden = !show;
+                    if (show) subjects += 1;
+                });
+                oppCards.forEach((card) => {
+                    const show = scopeAllows(card);
+                    card.hidden = !show;
+                    if (show) opportunities += 1;
+                });
+                uneItems.forEach((li) => {
+                    li.hidden = !(prioAllows(li) && scopeAllows(li));
+                });
+                blocks.forEach((block) => {
+                    if (!filtering) {
+                        block.hidden = false;
+                        return;
+                    }
+                    const items = Array.from(block.querySelectorAll(".sujet-card, .opp-card, .une-item"));
+                    block.hidden = !items.some((el) => !el.hidden);
+                });
+
+                if (filterCount) {
+                    if (!filtering) {
+                        filterCount.textContent = "";
+                    } else {
+                        const onOpps = state.scope === "section:opportunites";
+                        const n = onOpps ? opportunities : subjects;
+                        const total = onOpps ? oppCards.length : cards.length;
+                        const word = onOpps ? (n > 1 ? "opportunités affichées" : "opportunité affichée") : (n > 1 ? "sujets affichés" : "sujet affiché");
+                        filterCount.textContent = `${n} / ${total} ${word}`;
+                    }
+                }
+                prioChips.forEach((btn) => btn.classList.toggle("is-active", btn.dataset.filterPrio === state.prio));
+                scopeChips.forEach((btn) => btn.classList.toggle("is-active", chipScope(btn) === state.scope));
+            }
+
+            function resetFilters() {
+                state.prio = "all";
+                state.scope = "";
+                state.query = "";
+                if (searchInput) searchInput.value = "";
+                applyFilters();
+            }
+
+            prioChips.forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    if (btn.dataset.filterPrio === "all") {
+                        resetFilters();
+                        return;
+                    }
+                    state.prio = state.prio === btn.dataset.filterPrio ? "all" : btn.dataset.filterPrio;
+                    applyFilters();
+                });
+            });
+            scopeChips.forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const scope = chipScope(btn);
+                    state.scope = state.scope === scope ? "" : scope;
+                    applyFilters();
+                });
+            });
+            if (searchInput) {
+                searchInput.addEventListener("input", (event) => {
+                    state.query = event.target.value;
+                    applyFilters();
+                });
+            }
+
+            function setCard(card, open) {
+                card.classList.toggle("is-open", open);
+                card.classList.toggle("is-closed", !open);
+                const toggle = card.querySelector(".sujet-toggle");
+                if (toggle) toggle.setAttribute("aria-expanded", String(open));
+            }
+
+            function isCardOpen(card) {
+                if (card.classList.contains("is-open")) return true;
+                if (card.classList.contains("is-closed")) return false;
+                return !document.body.classList.contains("compact-mode");
+            }
+
+            document.querySelectorAll(".sujet-head").forEach((head) => {
+                head.addEventListener("click", (event) => {
+                    if (event.target.closest(".copy-btn")) return;
+                    const card = head.closest(".sujet-card");
+                    setCard(card, !isCardOpen(card));
+                });
+            });
+            document.querySelectorAll('a[href^="#sujet-"]').forEach((link) => {
+                link.addEventListener("click", () => {
+                    const card = document.getElementById(link.getAttribute("href").slice(1));
+                    if (card && card.classList.contains("sujet-card")) setCard(card, true);
+                });
+            });
+            if (compactBtn) {
+                compactBtn.addEventListener("click", () => {
+                    const compact = document.body.classList.toggle("compact-mode");
+                    cards.forEach((card) => {
+                        card.classList.remove("is-open", "is-closed");
+                        const toggle = card.querySelector(".sujet-toggle");
+                        if (toggle) toggle.setAttribute("aria-expanded", String(!compact));
+                    });
+                    compactBtn.textContent = compact ? "Vue détaillée" : "Vue compacte";
+                });
+            }
+
+            applyFilters();
+            document.querySelectorAll(".copy-btn").forEach((btn) => {
+                btn.addEventListener("click", async () => {
+                    const card = btn.closest(".sujet-card");
+                    const title = card.querySelector(".sujet-title-text")?.textContent.trim() || "";
+                    const resume = card.querySelector(".sujet-resume")?.textContent.trim() || "";
+                    const source = card.querySelector(".source-pills a[href]");
+                    const firstUrl = source?.getAttribute("href") || "";
+                    const text = `[P${card.dataset.prio}] ${title}\n${resume}${firstUrl ? `\nSource : ${firstUrl}` : ""}`;
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        const old = btn.textContent;
+                        btn.textContent = "Copié ✓";
+                        setTimeout(() => (btn.textContent = old), 1400);
+                    } catch (_) { }
+                });
+            });
+        })();
+    </script>
+</body>
+
+</html>

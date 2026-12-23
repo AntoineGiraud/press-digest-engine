@@ -14,7 +14,7 @@ Conçu pour séparer strictement la **collecte déterministe** (flux RSS, datati
 - **Un document, une journée ou une plage de jours** : `render` recompose la journée en cours ou une plage,
   et `collect` suit les jours calendaires du fuseau de l'édition. Aucune fenêtre d'heures nulle part.
 - **Sorties IA structurées** : contrats JSON stricts via Pydantic (hiérarchisation de priorité 1 à 4, chiffres clés, impact cible, méthodologie d'étude, réserves sur une info non confirmée et suggestions d'angles éditoriaux).
-- **Diffusion email & archives** : envoi automatique d'un email HTML (Resend), et archivage systématique du document dans `<PROFILE_DIR>/data/revues-presse/recap_<dates>.html`.
+- **Diffusion email & archives** : envoi automatique d'un email HTML (Resend), archivage de l'archive email statique dans `<PROFILE_DIR>/data/revues-presse/recap_<dates>.html` et de la variante navigateur autonome dans `recap_<dates>_navigateur.html`.
 - **Une période recomposable à volonté** : `render --date`, `--last 7` ou `--from/--to` assemble, sans rappeler le LLM, les sujets portés par les articles **publiés** sur la plage, et réécrit la ligne de cette période.
 - **Base de données portable** : modélisée avec `SQLModel` sur SQLite par défaut, prête pour une bascule transparente vers PostgreSQL.
 
@@ -138,10 +138,11 @@ uv run press-digest render                   # le document du jour ; voir « Une
 - les lots d'`analyze` suivent l'ordre des parutions, pour que les reprises d'un même événement
   partent dans le même appel.
 
-Le document n'existe que sur disque, archivé dans
-`<PROFILE_DIR>/data/revues-presse/recap_<dates>.html` ; la ligne de la période (`revues_presse`) n'en
-garde que le chemin relatif (`chemin_fichier`), que l'envoi email relit. `coverage_from` /
-`coverage_to` restent la trace de la passe vécue, plus la portée du document.
+`render` écrit l’archive email statique dans `.../recap_<dates>.html` et la variante autonome dans
+`.../recap_<dates>_navigateur.html`. Le preview `--output` est la variante navigateur ; la ligne de la
+période (`revues_presse`) conserve le chemin relatif de l’archive email (`chemin_fichier`), relue par
+l’envoi. La variante navigateur utilise son JS inline ; seule l’archive email est garantie lisible sans
+JavaScript. `coverage_from` / `coverage_to` restent la trace de la passe vécue, plus la portée du document.
 
 ---
 
