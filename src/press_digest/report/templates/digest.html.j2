@@ -306,7 +306,8 @@ Source : {{ first_url }}{% endif %}" title="Copier pour partager"
                             {{ prio_badge(entree.sujet.priorite) }}{{ entree.sujet.titre_synthese }}
                         </a>
                         <span style="color: #64748b; font-size: 12px;">
-                            — {{ entree.media }}{% if entree.date %}, {{ entree.date }}{% endif %}
+                            {% set source_label = entree.media if entree.article_count <= 1 else entree.article_count ~ " articles" %}
+                            — {{ source_label }}{% if entree.date %}, {{ entree.date }}{% endif %}
                         </span>
                         <div style="color: #475569; font-size: 12.5px;">{{ entree.sujet.justification_priorite }}</div>
                     </li>

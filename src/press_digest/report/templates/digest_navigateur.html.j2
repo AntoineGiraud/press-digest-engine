@@ -586,7 +586,8 @@
                     link.dataset.une = "";
                     link.append(priorityBadge(subject.priority), document.createTextNode(cleanTitle(subject.title)));
                     if (subject.is_echo) link.appendChild(element("span", "echo-badge", "Écho"));
-                    const meta = `— ${entry.media}${entry.date ? `, ${entry.date}` : ""}`;
+                    const sourceLabel = entry.article_count > 1 ? `${entry.article_count} articles` : entry.media;
+                    const meta = `— ${sourceLabel}${entry.date ? `, ${entry.date}` : ""}`;
                     item.append(link, element("span", "une-meta", meta), element("div", "une-justification", subject.justification));
                     frontPage.appendChild(item);
                 });

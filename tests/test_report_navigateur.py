@@ -240,3 +240,46 @@ def test_le_payload_conserve_le_titre_source_avant_nettoyage_au_rendu(
     assert payload["subjects"][0]["title"] == titre
     _, _, html = render_periode_documents(PERIODE, target_engine=base, app_settings=app_settings)
     assert "cleanTitle(subject.title)" in html
+
+
+def test_la_une_affiche_le_nombre_d_articles_ou_la_source_unique(
+    base: Engine, app_settings: Settings
+) -> None:
+    with Session(base) as session:
+        theme_id, source_id = _ids_de_base(session)
+        multiple = _sujet(session, theme_id, source_id, "Sujet multiple", "actu", priorite=1)
+        unique = _sujet(session, theme_id, source_id, "Sujet unique", "actu", priorite=2)
+        assert multiple.id is not None and unique.id is not None
+        multiple_id = multiple.id
+        unique_id = unique.id
+        source = session.get(Source, source_id)
+        assert source is not None
+        source_name = source.nom
+        for index in range(2):
+            session.add(
+                RawArticle(
+                    source_id=source_id,
+                    sujet_id=multiple_id,
+                    url=f"https://e.org/multiple-{index}",
+                    titre=f"Article multiple {index}",
+                    date_publication=datetime(2026, 12, 3, 12, tzinfo=UTC),
+                    date_collecte=datetime(2026, 12, 3, 12, tzinfo=UTC),
+                    statut_traitement="filtre",
+                )
+            )
+        session.commit()
+        contexte = contexte_periode(session, app_settings.load_profile_config(), PERIODE)
+        payload = payload_navigateur(contexte)
+
+    entries = {entry["subject_id"]: entry for entry in payload["front_page"]}
+    assert entries[multiple_id]["article_count"] == 3
+    assert entries[unique_id]["article_count"] == 1
+
+    _, email_html, navigateur_html = render_periode_documents(
+        PERIODE, target_engine=base, app_settings=app_settings
+    )
+    email_flat = re.sub(r"\s+", " ", email_html)
+    assert "— 3 articles, 03/12" in email_flat
+    assert f"— {source_name}, 03/12" in email_flat
+    assert "entry.article_count > 1" in navigateur_html
+    assert "const sourceLabel" in navigateur_html

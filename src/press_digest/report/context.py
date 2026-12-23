@@ -128,10 +128,12 @@ def _a_la_une(
         if item is None or sujet.priorite > 2 or len(a_la_une) >= maximum:
             continue
         premiere = next(iter(item["sources_grouped"].values()), [])
+        article_count = sum(len(articles) for articles in item["sources_grouped"].values())
         a_la_une.append(
             {
                 "sujet": sujet,
                 "media": next(iter(item["sources_grouped"]), ""),
+                "article_count": article_count,
                 "date": premiere[0]["date"] if premiere else "",
                 # Le filtre de rubrique du rapport s'applique aussi à la une
                 "thematique": item["thematique"],
@@ -348,6 +350,7 @@ def payload_navigateur(contexte: dict[str, Any]) -> dict[str, Any]:
         {
             "subject_id": entry["sujet"].id,
             "media": entry["media"],
+            "article_count": entry["article_count"],
             "date": entry["date"],
             "theme": entry["thematique"],
         }
