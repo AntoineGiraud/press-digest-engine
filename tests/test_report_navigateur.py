@@ -193,3 +193,50 @@ def test_le_json_embarque_echappe_et_conserve_les_donnees(
     subject = next(item for item in payload["subjects"] if item["id"] == sujet_id)
     assert subject["title"] == titre
     assert subject["sources"][0]["articles"][0]["url"] == url
+
+
+def test_le_navigateur_expose_les_macros_et_les_filtres_nouveaute(
+    base: Engine, app_settings: Settings
+) -> None:
+    with Session(base) as session:
+        theme_id, source_id = _ids_de_base(session)
+        _sujet(session, theme_id, source_id, "Sujet avec macros", "actu")
+
+    _, email_html, html = render_periode_documents(
+        PERIODE, target_engine=base, app_settings=app_settings
+    )
+
+    assert 'data-filter-echo="true"' in html
+    assert 'data-filter-opportunities="true"' in html
+    assert html.count('aria-pressed="false"') == 2
+    assert "hideEchoes: false" in html
+    assert "opportunitiesOnly: false" in html
+    assert "function noveltyAllows(el)" in html
+    assert "noveltyAllows(card)" in html
+    assert "noveltyAllows(li)" in html
+    assert "card.dataset.echo = String(subject.is_echo);" in html
+    assert "card.dataset.opportunities = String(opps.length > 0);" in html
+    assert "item.dataset.echo = String(subject.is_echo);" in html
+    assert "item.dataset.opportunities = String(opps.length > 0);" in html
+    assert "subject.sources.reduce" in html
+    assert 'class="section-count"' in html
+    assert "sectionSummaries.forEach" in html
+    assert html.count("cleanTitle(subject.title)") == 2
+    assert r'title.replace(/^P[1-4]\s*[—–-]\s*/i, "")' in html
+    assert "data-filter-echo" not in email_html
+    assert "data-filter-opportunities" not in email_html
+
+
+def test_le_payload_conserve_le_titre_source_avant_nettoyage_au_rendu(
+    base: Engine, app_settings: Settings
+) -> None:
+    titre = "P3 — Brixhub : actualité"
+    with Session(base) as session:
+        theme_id, source_id = _ids_de_base(session)
+        _sujet(session, theme_id, source_id, titre, "actu")
+        contexte = contexte_periode(session, app_settings.load_profile_config(), PERIODE)
+        payload = payload_navigateur(contexte)
+
+    assert payload["subjects"][0]["title"] == titre
+    _, _, html = render_periode_documents(PERIODE, target_engine=base, app_settings=app_settings)
+    assert "cleanTitle(subject.title)" in html

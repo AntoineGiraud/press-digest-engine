@@ -58,6 +58,14 @@
             font-size: 12px;
         }
         .filter-count { font-size: 11px; font-weight: 600; }
+        .filter-toggle {
+            border-radius: 999px;
+            padding: 3px 10px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .filter-toggle[data-filter-echo] { --chip: #475569; }
+        .filter-toggle[data-filter-opportunities] { --chip: var(--accent); }
         .search {
             margin-left: auto;
             border: 1px solid #cbd5e1;
@@ -77,6 +85,7 @@
             font-weight: 600;
             background: #f8fafc;
             color: #475569;
+            flex-shrink: 0;
         }
         .compact-toggle { padding: 4px 10px; border-color: #cbd5e1; color: #334155; }
         .quick-links { margin-bottom: 22px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
@@ -118,7 +127,15 @@
         .sujet-card.prio-1 { border-left-color: #dc2626; }
         .sujet-card.prio-2 { border-left-color: #d97706; }
         .sujet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; cursor: pointer; }
-        .sujet-title { margin: 0 0 6px; font-size: 15px; color: #0f172a; }
+        .sujet-title { margin: 0 0 6px; font-size: 15px; color: #0f172a; min-width: 0; }
+        .sujet-volume {
+            flex-shrink: 0;
+            margin-left: auto;
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
         .sujet-toggle {
             border: 0;
             background: none;
@@ -201,6 +218,14 @@
             border-bottom: 1px solid #cbd5e1;
             padding-bottom: 6px;
             margin: 26px 0 14px;
+        }
+        .section-count {
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: normal;
+            text-transform: none;
+            white-space: nowrap;
         }
         .empty-msg { color: #94a3b8; font-size: 13px; font-style: italic; margin: 0; }
         .opp-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; font-size: 13px; }
@@ -336,6 +361,10 @@
                     <button type="button" class="chip chip-prio prio-{{ p }}" data-filter-prio="{{ p }}" title="Filtrer par priorité P{{ p }}">P{{ p }} ({{ count }})</button>
                     {% endif %}
                     {% endfor %}
+                    <button type="button" class="chip filter-toggle" data-filter-echo="true"
+                        aria-pressed="false" title="Masquer les sujets déjà couverts">Masquer les échos</button>
+                    <button type="button" class="chip filter-toggle" data-filter-opportunities="true"
+                        aria-pressed="false" title="N’afficher que les sujets avec opportunités">💡 Opportunités</button>
                     <span id="filter-count" class="filter-count"></span>
                     <input id="search-input" class="search" type="search" placeholder="Filtrer par mot-clé..." />
                     <button id="compact-toggle" class="compact-toggle no-print" type="button">Tout déplier</button>
@@ -364,20 +393,20 @@
 
             {% for theme_label, items in by_theme.items() %}
             <section class="theme-section" data-block="theme" id="theme-{{ loop.index }}" data-has-items="{{ 'true' if items else 'false' }}">
-                <h2>{{ theme_label }}</h2>
+                <h2>{{ theme_label }}<span class="section-count" data-section-count></span></h2>
                 <div class="subject-list"></div>
                 {% if not items %}<p class="empty-msg">Aucune actualité nouvelle retenue sur la période.</p>{% endif %}
             </section>
             {% endfor %}
 
             <section class="theme-section" data-block="rubrique" id="etudes" data-has-items="{{ 'true' if etudes else 'false' }}">
-                <h2>{{ config.affichage.label_rubrique_etudes }}</h2>
+                <h2>{{ config.affichage.label_rubrique_etudes }}<span class="section-count" data-section-count></span></h2>
                 <div class="subject-list"></div>
                 {% if not etudes %}<p class="empty-msg">Aucune étude nouvelle publiée sur la période.</p>{% endif %}
             </section>
 
             <section class="theme-section" data-block="rubrique" id="veille" data-has-items="{{ 'true' if veille else 'false' }}">
-                <h2>{{ config.affichage.label_veille_ecosysteme }}</h2>
+                <h2>{{ config.affichage.label_veille_ecosysteme }}<span class="section-count" data-section-count></span></h2>
                 <div class="subject-list"></div>
                 {% if not veille %}<p class="empty-msg">Aucune prise de position associative nouvelle sur la période.</p>{% endif %}
             </section>
@@ -412,6 +441,10 @@
                 return value.charAt(0).toUpperCase() + value.slice(1);
             }
 
+            function cleanTitle(title) {
+                return title.replace(/^P[1-4]\s*[—–-]\s*/i, "");
+            }
+
             function renderSources(container, sources) {
                 if (!sources.length) return;
                 const pills = element("div", "source-pills");
@@ -442,7 +475,14 @@
                 card.dataset.prio = subject.priority;
                 card.dataset.theme = subject.theme;
                 card.dataset.section = section;
+                card.dataset.echo = String(subject.is_echo);
 
+                const mediaCount = subject.sources.length;
+                const articleCount = subject.sources.reduce(
+                    (total, source) => total + source.articles.length,
+                    0,
+                );
+                const volumeLabel = `${mediaCount} média${mediaCount === 1 ? "" : "s"} · ${articleCount} art.`;
                 const head = element("div", "sujet-head");
                 const title = element("h3", "sujet-title");
                 const toggle = element("button", "sujet-toggle no-print", "▶");
@@ -450,16 +490,18 @@
                 toggle.title = "Plier / déplier ce sujet";
                 toggle.setAttribute("aria-expanded", "false");
                 toggle.setAttribute("aria-controls", `sujet-detail-${subject.id}`);
-                title.append(toggle, priorityBadge(subject.priority), element("span", "sujet-title-text", subject.title));
+                title.append(toggle, priorityBadge(subject.priority), element("span", "sujet-title-text", cleanTitle(subject.title)));
                 if (subject.is_echo) title.appendChild(element("span", "echo-badge", "Écho"));
                 const opps = oppsBySubject.get(String(subject.id)) || [];
+                card.dataset.opportunities = String(opps.length > 0);
                 if (opps.length) title.appendChild(element("span", "opp-pill", `💡 ${opps.length}`));
                 if (subject.status === "nouveau_developpement") title.appendChild(element("span", "follow-badge", "Suivi"));
                 if (section !== "theme") title.appendChild(element("span", "theme-badge", subject.theme));
+                const volume = element("span", "sujet-volume", volumeLabel);
                 const copy = element("button", "copy-btn no-print", "Copier");
                 copy.type = "button";
                 copy.title = "Copier pour partager";
-                head.append(title, copy);
+                head.append(title, volume, copy);
 
                 const detail = element("div", "sujet-detail");
                 detail.id = `sujet-detail-${subject.id}`;
@@ -536,10 +578,13 @@
                     item.dataset.theme = entry.theme;
                     item.dataset.section = "une";
                     item.dataset.prio = subject.priority;
+                    item.dataset.echo = String(subject.is_echo);
+                    const opps = oppsBySubject.get(String(subject.id)) || [];
+                    item.dataset.opportunities = String(opps.length > 0);
                     const link = element("a");
                     link.setAttribute("href", `#sujet-${subject.id}`);
                     link.dataset.une = "";
-                    link.append(priorityBadge(subject.priority), document.createTextNode(subject.title));
+                    link.append(priorityBadge(subject.priority), document.createTextNode(cleanTitle(subject.title)));
                     if (subject.is_echo) link.appendChild(element("span", "echo-badge", "Écho"));
                     const meta = `— ${entry.media}${entry.date ? `, ${entry.date}` : ""}`;
                     item.append(link, element("span", "une-meta", meta), element("div", "une-justification", subject.justification));
@@ -551,12 +596,17 @@
             const searchInput = document.getElementById("search-input");
             const compactBtn = document.getElementById("compact-toggle");
             const cards = Array.from(document.querySelectorAll(".sujet-card"));
+            const sectionSummaries = Array.from(document.querySelectorAll(".theme-section")).map((section) => ({
+                cards: Array.from(section.querySelectorAll(".sujet-card")),
+                counter: section.querySelector("[data-section-count]"),
+            }));
             const uneItems = Array.from(document.querySelectorAll(".une-item"));
             const blocks = Array.from(document.querySelectorAll("[data-block]"));
             const prioChips = Array.from(document.querySelectorAll("[data-filter-prio]"));
             const scopeChips = Array.from(document.querySelectorAll("[data-filter-theme], [data-filter-section]"));
+            const toggleChips = Array.from(document.querySelectorAll("[data-filter-echo], [data-filter-opportunities]"));
             const searchText = new Map(cards.map((card) => [card, card.textContent.toLowerCase()]));
-            const state = { prio: "all", scope: "", query: "" };
+            const state = { prio: "all", scope: "", query: "", hideEchoes: false, opportunitiesOnly: false };
 
             function chipScope(btn) {
                 return btn.dataset.filterTheme ? `theme:${btn.dataset.filterTheme}` : `section:${btn.dataset.filterSection}`;
@@ -574,19 +624,34 @@
                 return kind === "theme" ? el.dataset.theme === value : el.dataset.section === value;
             }
 
+            function noveltyAllows(el) {
+                return (!state.hideEchoes || el.dataset.echo !== "true")
+                    && (!state.opportunitiesOnly || el.dataset.opportunities === "true");
+            }
+
             function applyFilters() {
                 const q = state.query.trim().toLowerCase();
-                const filtering = state.prio !== "all" || state.scope !== "" || q.length > 0;
+                const filtering = state.prio !== "all" || state.scope !== "" || q.length > 0
+                    || state.hideEchoes || state.opportunitiesOnly;
                 let subjects = 0;
 
                 cards.forEach((card) => {
                     const textOk = !q || searchText.get(card).includes(q);
-                    const show = prioAllows(card) && scopeAllows(card) && textOk;
+                    const show = prioAllows(card) && scopeAllows(card) && noveltyAllows(card) && textOk;
                     card.hidden = !show;
                     if (show) subjects += 1;
                 });
+                sectionSummaries.forEach(({ cards: sectionCards, counter }) => {
+                    if (!counter) return;
+                    const visible = sectionCards.filter((card) => !card.hidden);
+                    const newCount = visible.filter((card) => card.dataset.echo !== "true").length;
+                    const echoCount = visible.length - newCount;
+                    counter.textContent = sectionCards.length
+                        ? ` — ${newCount} nouveaux · ${echoCount} échos`
+                        : "";
+                });
                 uneItems.forEach((li) => {
-                    li.hidden = !(prioAllows(li) && scopeAllows(li));
+                    li.hidden = !(prioAllows(li) && scopeAllows(li) && noveltyAllows(li));
                 });
                 blocks.forEach((block) => {
                     if (!filtering) {
@@ -607,12 +672,19 @@
                 }
                 prioChips.forEach((btn) => btn.classList.toggle("is-active", btn.dataset.filterPrio === state.prio));
                 scopeChips.forEach((btn) => btn.classList.toggle("is-active", chipScope(btn) === state.scope));
+                toggleChips.forEach((btn) => {
+                    const active = btn.hasAttribute("data-filter-echo") ? state.hideEchoes : state.opportunitiesOnly;
+                    btn.classList.toggle("is-active", active);
+                    btn.setAttribute("aria-pressed", String(active));
+                });
             }
 
             function resetFilters() {
                 state.prio = "all";
                 state.scope = "";
                 state.query = "";
+                state.hideEchoes = false;
+                state.opportunitiesOnly = false;
                 if (searchInput) searchInput.value = "";
                 applyFilters();
             }
@@ -631,6 +703,13 @@
                 btn.addEventListener("click", () => {
                     const scope = chipScope(btn);
                     state.scope = state.scope === scope ? "" : scope;
+                    applyFilters();
+                });
+            });
+            toggleChips.forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    if (btn.hasAttribute("data-filter-echo")) state.hideEchoes = !state.hideEchoes;
+                    else state.opportunitiesOnly = !state.opportunitiesOnly;
                     applyFilters();
                 });
             });
