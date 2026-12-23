@@ -21,7 +21,7 @@ from press_digest.ai.pipeline import (
     get_analysis_stats,
     run_analysis,
 )
-from press_digest.ai.schemas import DigestOutput, SujetOutput
+from press_digest.ai.schemas import DigestOutput, OpportuniteOutput, SujetOutput
 from press_digest.config import Settings
 from press_digest.db.models import RawArticle, RevuePresse, Source
 from press_digest.db.seed import seed_from_profile
@@ -365,3 +365,35 @@ def test_une_passe_sans_objet_ne_cree_pas_de_revue(
     assert bilan.revue_id is None
     with Session(in_memory_engine) as session:
         assert session.exec(select(RevuePresse)).first() is None
+
+
+def test_un_format_hors_enum_declenche_un_rejeu(app_settings: Settings, endormi, faux_llm) -> None:
+    def digest_with_format(value: str) -> DigestOutput:
+        return DigestOutput(
+            sujets=[
+                SujetOutput(
+                    raw_article_ids=[],
+                    thematique_code="pol_fam",
+                    titre_synthese="Sujet",
+                    resume="Résumé.",
+                    impact_cible="Impact.",
+                    priorite=1,
+                    justification_priorite="Justification.",
+                    opportunites=[
+                        OpportuniteOutput(
+                            format_recommande=value,
+                            angle_editorial="Angle",
+                            message_principal="Message",
+                            degre_urgence="Fond",
+                        )
+                    ],
+                )
+            ]
+        )
+
+    appels = faux_llm(digest_with_format("format_inconnu"), digest_with_format("communique"))
+    digest = _call_llm_resilient(app_settings, "sys", "user", sleeper=endormi.append)
+
+    assert len(appels) == 2
+    assert endormi == [2.0]
+    assert digest.sujets[0].opportunites[0].format_recommande == "communique"

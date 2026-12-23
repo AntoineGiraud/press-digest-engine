@@ -437,10 +437,6 @@
                 return element("span", `prio-badge prio-${priority}`, `P${priority}`);
             }
 
-            function capitalize(value) {
-                return value.charAt(0).toUpperCase() + value.slice(1);
-            }
-
             function cleanTitle(title) {
                 return title.replace(/^P[1-4]\s*[—–-]\s*/i, "");
             }
@@ -545,7 +541,7 @@
                         const urgencyClass = entry.urgency === "Immédiat" ? "urgency-immediate" : (entry.urgency === "Cette semaine" ? "urgency-week" : "urgency-fond");
                         badges.append(
                             element("span", `opp-badge ${urgencyClass}`, entry.urgency),
-                            element("span", "opp-badge format-badge", capitalize(entry.format.replaceAll("_", " "))),
+                            element("span", "opp-badge format-badge", entry.format_label),
                         );
                         head.appendChild(badges);
                         const msg = element("div", "opp-message");

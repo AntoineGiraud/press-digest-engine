@@ -283,3 +283,48 @@ def test_la_une_affiche_le_nombre_d_articles_ou_la_source_unique(
     assert f"— {source_name}, 03/12" in email_flat
     assert "entry.article_count > 1" in navigateur_html
     assert "const sourceLabel" in navigateur_html
+
+
+def test_opportunites_sont_selectionnees_et_libellees(base: Engine, app_settings: Settings) -> None:
+    with Session(base) as session:
+        theme_id, source_id = _ids_de_base(session)
+        sujet = _sujet(session, theme_id, source_id, "Sujet opportunités", "actu")
+        assert sujet.id is not None
+        entries = [
+            ("communique", "Angle fond", "Fond", "exclure fond"),
+            ("communique", "Même angle", "Immédiat", "ancien doublon"),
+            ("format_inconnu", "Angle semaine", "Cette semaine", "semaine"),
+            ("communique", " même   angle ", "Immédiat", "récent"),
+            ("post_reseaux", "Autre fond", "Fond", "exclure autre fond"),
+            ("post_reseaux", "Autre urgent", "Immédiat", "urgent"),
+        ]
+        for format_name, angle, urgency, message in entries:
+            session.add(
+                OpportuniteCom(
+                    sujet_id=sujet.id,
+                    format_recommande=format_name,
+                    angle_editorial=angle,
+                    message_principal=message,
+                    degre_urgence=urgency,
+                )
+            )
+        session.commit()
+        contexte = contexte_periode(session, app_settings.load_profile_config(), PERIODE)
+        payload = payload_navigateur(contexte)
+
+    opportunities = payload["opportunities"]
+    assert [entry["message"] for entry in opportunities] == ["urgent", "récent", "semaine"]
+    assert [entry["format_label"] for entry in opportunities] == [
+        "Publication réseaux sociaux",
+        "Communiqué de presse",
+        "Format inconnu",
+    ]
+
+    _, email_html, navigateur_html = render_periode_documents(
+        PERIODE, target_engine=base, app_settings=app_settings
+    )
+    assert email_html.count('class="opp-card"') == 3
+    assert "Publication réseaux sociaux" in email_html
+    assert "Communiqué de presse" in email_html
+    assert "Format inconnu" in email_html
+    assert "entry.format_label" in navigateur_html

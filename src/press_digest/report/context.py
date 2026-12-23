@@ -19,6 +19,7 @@ from press_digest.db.models import (
     Sujet,
     Thematique,
 )
+from press_digest.opportunites import angle_key, format_label
 from press_digest.period import Periode, jour
 from press_digest.report.dates import fr_intervalle, libelle_periode, puce_periode
 
@@ -142,6 +143,37 @@ def _a_la_une(
     return a_la_une
 
 
+_URGENCE_RANK = {"Immédiat": 0, "Cette semaine": 1, "Fond": 2}
+
+
+def _select_opportunities(opportunites: Sequence[OpportuniteCom]) -> list[OpportuniteCom]:
+    groupes: dict[int, list[OpportuniteCom]] = {}
+    for opportunity in opportunites:
+        groupes.setdefault(opportunity.sujet_id, []).append(opportunity)
+
+    selection: list[OpportuniteCom] = []
+    for sujet_id in sorted(groupes):
+        angles_vus: set[str] = set()
+        retenues = 0
+        tries = sorted(
+            groupes[sujet_id],
+            key=lambda opportunity: (
+                _URGENCE_RANK.get(opportunity.degre_urgence, 3),
+                -(opportunity.id or 0),
+            ),
+        )
+        for opportunity in tries:
+            angle = angle_key(opportunity.angle_editorial)
+            if angle in angles_vus:
+                continue
+            angles_vus.add(angle)
+            selection.append(opportunity)
+            retenues += 1
+            if retenues == 3:
+                break
+    return selection
+
+
 def _assemble(
     session: Session,
     profile_cfg: ProfileConfig,
@@ -188,6 +220,8 @@ def _assemble(
         if sujet_ids
         else []
     )
+    opps = _select_opportunities(opps)
+    opportunites_config = profile_cfg.opportunites_com
     titres_par_sujet = {s.id: s.titre_synthese for s in sujets if s.id is not None}
 
     by_theme: dict[str, list[dict[str, Any]]] = {t.libelle: [] for t in themes}
@@ -236,6 +270,11 @@ def _assemble(
             "sujet_titre": titres_par_sujet.get(opp.sujet_id, ""),
             # Une opportunité se filtre par la thématique du sujet qu'elle prolonge
             "thematique": (une_seule_fois.get(opp.sujet_id) or {}).get("thematique", ""),
+            "format_label": format_label(
+                opp.format_recommande,
+                opportunites_config.formats_disponibles,
+                opportunites_config.libelles_formats,
+            ),
         }
         for opp in opps
     ]
@@ -362,6 +401,7 @@ def payload_navigateur(contexte: dict[str, Any]) -> dict[str, Any]:
             "subject_id": entry["sujet_id"],
             "theme": entry["thematique"],
             "format": entry["opp"].format_recommande,
+            "format_label": entry["format_label"],
             "angle": entry["opp"].angle_editorial,
             "message": entry["opp"].message_principal,
             "urgency": entry["opp"].degre_urgence,

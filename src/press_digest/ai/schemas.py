@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -43,3 +44,15 @@ class DigestOutput(BaseModel):
         default_factory=list,
         description="IDs des articles hors sujet, doublons sans nouveauté ou marronniers",
     )
+
+
+def valider_formats_opportunites(digest: DigestOutput, formats_disponibles: Sequence[str]) -> None:
+    """Refuse les formats d’opportunité absents de la configuration du profil."""
+    autorises = set(formats_disponibles)
+    for sujet in digest.sujets:
+        for opportunite in sujet.opportunites:
+            if opportunite.format_recommande not in autorises:
+                raise ValueError(
+                    f"Format d'opportunité invalide : {opportunite.format_recommande!r}. "
+                    f"Formats autorisés : {', '.join(formats_disponibles)}."
+                )

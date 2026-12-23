@@ -22,3 +22,9 @@ opportunites_com:
     - post_reseaux
     - interview
     - podcast
+  libelles_formats:
+    communique: "Communiqué de presse"
+    tribune: "Tribune"
+    post_reseaux: "Publication réseaux sociaux"
+    interview: "Interview"
+    podcast: "Podcast"

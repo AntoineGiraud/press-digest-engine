@@ -22,7 +22,7 @@ from sqlalchemy import func
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
-from press_digest.ai.schemas import DigestOutput, SujetOutput
+from press_digest.ai.schemas import DigestOutput, SujetOutput, valider_formats_opportunites
 from press_digest.config import Settings, settings
 from press_digest.db.engine import engine as default_engine
 from press_digest.db.models import (
@@ -41,6 +41,7 @@ from press_digest.db.models import (
     as_utc,
 )
 from press_digest.db.revues import ligne_de_periode, nouvelle_ligne_de_periode
+from press_digest.opportunites import angle_key
 from press_digest.period import Periode
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "digest_system.j2"
@@ -179,10 +180,16 @@ def _call_llm_resilient(
     sleeper: Callable[[float], None] = sleep,
 ) -> DigestOutput:
     """Retente les erreurs passagères (2 s puis 4 s), sans jamais masquer une erreur de config."""
+    formats_disponibles = cfg.load_profile_config().opportunites_com.formats_disponibles
     dernière: Exception | None = None
     for tentative in range(1, tentatives + 1):
         try:
-            return _call_llm(cfg, system_prompt, user_prompt, client=client)
+            digest = _call_llm(cfg, system_prompt, user_prompt, client=client)
+            try:
+                valider_formats_opportunites(digest, formats_disponibles)
+            except ValueError as exc:
+                raise ReponseInexploitable(str(exc)) from exc
+            return digest
         except ERREURS_FATALES as exc:
             raise ErreurAnalyseFatale(
                 f"LLM indisponible ({type(exc).__name__}) — vérifiez LLM_API_KEY / LLM_MODEL"
@@ -229,6 +236,18 @@ def _persist_batch(
     linked_sujet_ids: set[int],
 ) -> None:
     articles_by_id = {a.id: a for a in batch_articles if a.id is not None}
+    existing_sujet_ids = {
+        s.sujet_existant_id for s in digest.sujets if s.sujet_existant_id is not None
+    }
+    angles_par_sujet: dict[int, set[str]] = {}
+    if existing_sujet_ids:
+        existing_opportunities = session.exec(
+            select(OpportuniteCom).where(col(OpportuniteCom.sujet_id).in_(existing_sujet_ids))
+        ).all()
+        for existing in existing_opportunities:
+            angles_par_sujet.setdefault(existing.sujet_id, set()).add(
+                angle_key(existing.angle_editorial)
+            )
 
     # Un article cité par le modèle est traité, même si sa thématique n'existe pas dans le profil :
     # sinon il repartirait au lot suivant alors que l'analyse a bien été faite.
@@ -259,7 +278,11 @@ def _persist_batch(
             if raw_id in articles_by_id:
                 articles_by_id[raw_id].sujet_id = sujet.id
 
+        angles_sujet = angles_par_sujet.setdefault(sujet.id, set())
         for opp in s_out.opportunites:
+            angle = angle_key(opp.angle_editorial)
+            if angle in angles_sujet:
+                continue
             session.add(
                 OpportuniteCom(
                     sujet_id=sujet.id,
@@ -269,6 +292,7 @@ def _persist_batch(
                     degre_urgence=opp.degre_urgence,
                 )
             )
+            angles_sujet.add(angle)
 
     for ignored_id in digest.articles_ignores_ids:
         if ignored_id in articles_by_id:

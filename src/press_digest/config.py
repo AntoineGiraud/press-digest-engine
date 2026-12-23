@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +34,7 @@ class AffichageConfig(BaseModel):
 
 class OpportunitesConfig(BaseModel):
     formats_disponibles: list[str]
+    libelles_formats: dict[str, str] = Field(default_factory=dict)
 
 
 class ProfileConfig(BaseModel):
