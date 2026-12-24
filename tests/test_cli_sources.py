@@ -95,6 +95,49 @@ def test_analyze_pattern_transmet_les_sources_ciblees(
     assert appel_analyse["source_noms"] == ("DREES",)
 
 
+def test_analyze_sortie_finale_reste_courte(
+    app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sources_command, "settings", app_settings)
+    monkeypatch.setattr(analyze_command, "get_analysis_stats", lambda **kwargs: _stats())
+    monkeypatch.setattr(
+        analyze_command,
+        "run_analysis",
+        lambda **kwargs: AnalysisReport(revue_id=17, lots_ok=1, lots_total=1, articles_analyses=4),
+    )
+    monkeypatch.setattr(
+        analyze_command, "coverage_summary", lambda revue_id: "couvre le 24 déc. 2026"
+    )
+
+    resultat = CliRunner().invoke(app, ["analyze"])
+
+    assert resultat.exit_code == 0, resultat.stdout
+    assert resultat.stdout.strip().endswith("Analyse terminée — couvre le 24 déc. 2026.")
+    assert "ligne #17" not in resultat.stdout
+    assert "lot(s) analysé(s)" not in resultat.stdout
+    assert "article(s) passés" not in resultat.stdout
+
+
+def test_afficher_bilan_conserve_les_anomalies(capsys: pytest.CaptureFixture[str]) -> None:
+    bilan = AnalysisReport(
+        revue_id=17,
+        decoupages=1,
+        lots_en_echec=1,
+        ids_en_erreur=(1,),
+        hors_fenetre=2,
+        ids_non_classes=(3,),
+    )
+
+    analyze_command._afficher_bilan(bilan)
+    sortie = capsys.readouterr().out
+
+    assert "1 lot(s) découpé(s)" in sortie
+    assert "ERREUR" in sortie
+    assert "avant la fenêtre" in sortie
+    assert "ATTENTION" in sortie
+    assert "lot(s) analysé(s)" not in sortie
+
+
 @pytest.mark.parametrize("commande", ["collect", "analyze"])
 def test_pattern_sans_source_est_refuse(
     commande: str, app_settings: Settings, monkeypatch: pytest.MonkeyPatch

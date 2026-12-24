@@ -73,24 +73,14 @@ def analyze(
     if bilan.revue_id is None:
         typer.echo("Analyse sans effet : aucun article dans les statuts demandés.")
         return
-    typer.echo(
-        f"Analyse terminée — ligne #{bilan.revue_id} à jour, {coverage_summary(bilan.revue_id)}."
-    )
+    typer.echo(f"Analyse terminée — {coverage_summary(bilan.revue_id)}.")
     _afficher_bilan(bilan)
 
 
 def _afficher_bilan(bilan: AnalysisReport) -> None:
-    """Dit ce que la passe a réellement analysé, et comment récupérer ce qui a manqué."""
-    typer.echo(
-        f"       {bilan.lots_ok}/{bilan.lots_total} lot(s) analysé(s), "
-        f"{bilan.articles_analyses} article(s) passés par l'IA"
-        + (
-            f", {bilan.decoupages} lot(s) découpé(s) après réponse invalide"
-            if bilan.decoupages
-            else ""
-        )
-        + "."
-    )
+    """Signale les anomalies et comment récupérer ce qui a manqué."""
+    if bilan.decoupages:
+        typer.echo(f"       {bilan.decoupages} lot(s) découpé(s) après réponse invalide.")
     if bilan.lots_en_echec:
         typer.secho(
             f"       ERREUR — {len(bilan.ids_en_erreur)} article(s) non analysés "

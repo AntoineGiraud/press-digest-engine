@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_base_url: str | None = None
     llm_model: str = "gpt-4o-mini"
+    llm_context_window: int = Field(default=350_000, gt=0)
 
     def load_profile_config(self) -> ProfileConfig:
         data = yaml.safe_load((self.profile_dir / "config.yaml").read_text(encoding="utf-8"))

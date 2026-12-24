@@ -1,6 +1,8 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
+from math import ceil
 from pathlib import Path
 from time import sleep
 
@@ -17,7 +19,7 @@ from openai import (
     RateLimitError,
 )
 from pydantic import ValidationError
-from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
+from rich.progress import BarColumn, Progress, SpinnerColumn, TaskID, TextColumn, TimeElapsedColumn
 from sqlalchemy import func
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
@@ -127,17 +129,39 @@ def _build_system_prompt(cfg: Settings) -> str:
     )
 
 
-def _build_user_prompt(
+@dataclass(frozen=True)
+class _UserPrompt:
+    text: str
+    history: str
+    articles: str
+
+
+@dataclass(frozen=True)
+class _ContextUsage:
+    system_tokens: int
+    history_tokens: int
+    articles_tokens: int
+    total_tokens: int
+    sujet_count: int
+    article_count: int
+
+
+def _estimate_tokens(text: str) -> int:
+    """Estimation approximative, sans tokenizer propre au modèle."""
+    return ceil(len(text) / 4)
+
+
+def _make_user_prompt(
     raw_articles: Sequence[RawArticle],
     recent_sujets: Sequence[Sujet],
     medias: dict[int, str],
-) -> str:
-    """Le lot à analyser, tel que le cahier le veut : média, date réelle, lien et texte complet."""
-    history_block = (
+) -> _UserPrompt:
+    history_lines = (
         "\n".join(f"- [ID {s.id}] {s.titre_synthese} (P{s.priorite})" for s in recent_sujets)
         or "Aucun sujet récent."
     )
-    articles_block = "\n\n".join(
+    history = f"## Historique des sujets récents\n{history_lines}"
+    articles = "\n\n".join(
         f"[ARTICLE {a.id}] {medias.get(a.source_id, 'Source inconnue')}"
         f" — publié le {a.date_publication.strftime('%Y-%m-%d')}\n"
         f"Lien : {a.url}\n"
@@ -145,9 +169,75 @@ def _build_user_prompt(
         f"Extrait : {a.extrait_public[:SIGNES_PAR_ARTICLE]}"
         for a in raw_articles
     )
+    articles_block = f"## Articles bruts à analyser\n{articles}"
+    return _UserPrompt(
+        text=f"{history}\n\n{articles_block}",
+        history=history,
+        articles=articles_block,
+    )
+
+
+def _build_user_prompt(
+    raw_articles: Sequence[RawArticle],
+    recent_sujets: Sequence[Sujet],
+    medias: dict[int, str],
+) -> str:
+    """Le lot à analyser, tel que le cahier le veut : média, date réelle, lien et texte complet."""
+    return _make_user_prompt(raw_articles, recent_sujets, medias).text
+
+
+def _estimate_context(
+    system_prompt: str,
+    prompt: _UserPrompt,
+    recent_sujets: Sequence[Sujet],
+    raw_articles: Sequence[RawArticle],
+) -> _ContextUsage:
+    system_tokens = _estimate_tokens(system_prompt)
+    return _ContextUsage(
+        system_tokens=system_tokens,
+        history_tokens=_estimate_tokens(prompt.history),
+        articles_tokens=_estimate_tokens(prompt.articles),
+        total_tokens=system_tokens + _estimate_tokens(prompt.text),
+        sujet_count=len(recent_sujets),
+        article_count=len(raw_articles),
+    )
+
+
+def _format_token_estimate(value: int) -> str:
+    if value < 1000:
+        return str(value)
+    return f"{value / 1000:.1f}".rstrip("0").rstrip(".") + "k"
+
+
+def _format_context_usage(usage: _ContextUsage, context_window: int) -> str:
+    percentage = usage.total_tokens / context_window * 100
     return (
-        f"## Historique des sujets récents\n{history_block}\n\n"
-        f"## Articles bruts à analyser\n{articles_block}"
+        f"~{_format_token_estimate(usage.total_tokens)}/"
+        f"{_format_token_estimate(context_window)} tokens ({percentage:.0f} %) · "
+        # f"sys ~{_format_token_estimate(usage.system_tokens)} · "
+        # f"sujets ~{_format_token_estimate(usage.history_tokens)} ({usage.sujet_count}) · "
+        # f"articles ~{_format_token_estimate(usage.articles_tokens)} ({usage.article_count})"
+    )
+
+
+def _update_context_progress(
+    progress: Progress,
+    task: TaskID,
+    idx: int,
+    total_lots: int,
+    lot_size: int,
+    context_window: int,
+    usage: _ContextUsage,
+) -> None:
+    description = f"Lot {idx}/{total_lots}"
+    if usage.article_count == lot_size:
+        description += f" ({lot_size} articles)"
+    else:
+        description += f" · sous-lot de {usage.article_count} article(s)"
+    progress.update(
+        task,
+        description=description,
+        context=_format_context_usage(usage, context_window),
     )
 
 
@@ -387,6 +477,7 @@ def _traiter_lot(
     client: OpenAI | None = None,
     sleeper: Callable[[float], None] = sleep,
     tentatives: int = 3,
+    context_callback: Callable[[_ContextUsage], None] | None = None,
 ) -> None:
     """Analyse un lot ; si le modèle n'en veut pas en entier, le découpe jusqu'à isoler le fautif.
 
@@ -396,7 +487,10 @@ def _traiter_lot(
     stats.tentatives += 1
     recent_sujets = session.exec(select(Sujet).where(Sujet.last_updated_at >= cutoff)).all()
     medias = {s.id: s.nom for s in session.exec(select(Source)).all() if s.id is not None}
-    user_prompt = _build_user_prompt(lot, recent_sujets, medias)
+    prompt = _make_user_prompt(lot, recent_sujets, medias)
+    user_prompt = prompt.text
+    if context_callback is not None:
+        context_callback(_estimate_context(system_prompt, prompt, recent_sujets, lot))
 
     try:
         digest = _call_llm_resilient(
@@ -427,6 +521,7 @@ def _traiter_lot(
                     client=client,
                     sleeper=sleeper,
                     tentatives=tentatives,
+                    context_callback=context_callback,
                 )
             return
         stats.lots_en_echec += 1
@@ -559,11 +654,12 @@ def run_analysis(
             BarColumn(),
             TextColumn("{task.completed}/{task.total} articles"),
             TimeElapsedColumn(),
+            TextColumn("{task.fields[context]}"),
         ) as progress:
-            task = progress.add_task("Analyse IA en cours...", total=len(raw_articles))
+            task = progress.add_task("Analyse IA en cours...", total=len(raw_articles), context="")
 
             for idx, lot in enumerate(lots, start=1):
-                progress.update(task, description=f"Lot {idx}/{len(lots)} ({len(lot)} articles)...")
+                progress.update(task, description=f"Lot {idx}/{len(lots)}")
                 try:
                     _traiter_lot(
                         session,
@@ -578,6 +674,15 @@ def run_analysis(
                         client=client,
                         sleeper=sleeper,
                         tentatives=tentatives,
+                        context_callback=partial(
+                            _update_context_progress,
+                            progress,
+                            task,
+                            idx,
+                            len(lots),
+                            len(lot),
+                            cfg.llm_context_window,
+                        ),
                     )
                 except ErreurAnalyseFatale as exc:
                     arrêt = str(exc)
